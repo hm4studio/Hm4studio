@@ -34,7 +34,8 @@ function install() {
     fs.copyFileSync(cfg, cfg + '.yedek');
   }
   data.mcpServers = data.mcpServers || {};
-  data.mcpServers['hm4-ayikla'] = { command: process.execPath, args: [path.resolve(__filename), '--mcp'] };
+  // Claude uygulaması araçları kısıtlı PATH ile başlatır; Homebrew'deki ffmpeg bulunsun
+  data.mcpServers['hm4-ayikla'] = { command: process.execPath, args: [path.resolve(__filename), '--mcp'], env: { PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin' } };
   fs.writeFileSync(cfg, JSON.stringify(data, null, 2));
   console.log(`Claude uygulamasına eklendi: ${cfg}\nClaude uygulamasını tamamen kapatıp (Cmd+Q) yeniden açın.`);
 }

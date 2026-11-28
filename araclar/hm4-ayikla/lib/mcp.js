@@ -2,7 +2,12 @@
 // Claude için MCP sunucusu (stdio, satır satır JSON-RPC). Ek paket gerektirmez.
 const fs = require('node:fs');
 const path = require('node:path');
-const { runFolder, load, classify, outDir } = require('./run');
+// Araç güncellenince Claude'u yeniden başlatmak gerekmesin: her çağrıda lib/ modülleri tazelenir.
+function lib() {
+  for (const k of Object.keys(require.cache)) if (k.startsWith(__dirname) && !k.endsWith('mcp.js')) delete require.cache[k];
+  return require('./run');
+}
+const runFolder = (...a) => lib().runFolder(...a), load = (...a) => lib().load(...a), classify = (...a) => lib().classify(...a), outDir = (...a) => lib().outDir(...a);
 const { CLASS_ORDER } = require('./xml');
 const VERSION = require('../package.json').version;
 

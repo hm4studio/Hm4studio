@@ -32,15 +32,17 @@ function sequence(id, name, items, fmt) {
   const v = [], a = [], markers = [];
   items.forEach(({ clip, s }, k) => {
     const cr = rateOf(clip.fps);
-    const inF = Math.round(s.bas * cr.real), outF = Math.round(s.son * cr.real);
+    // Premiere, clipitem in/out/duration değerlerini SEKANS hızında kare olarak okur (dosyanın kendi fps'i değil).
+    // 100 fps bir klipte dosya hızıyla yazınca giriş noktası iki katına kayıyor, geç seçmeler dosyanın sonunu aşıyordu.
     const len = Math.max(1, Math.round((s.son - s.bas) * sr.real));
-    const total = Math.round(clip.sure * cr.real);
+    const inF = Math.round(s.bas * sr.real), outF = inF + len;
+    const total = Math.round(clip.sure * cr.real), totalSeq = Math.round(clip.sure * sr.real);
     const fileId = `file-${clip.idx}`;
     const fileXml = clip._fileWritten ? `<file id="${fileId}"/>` : `<file id="${fileId}"><name>${esc(clip.ad)}</name><pathurl>${esc(pathUrl(clip.yol))}</pathurl>${rateXml(cr)}<duration>${total}</duration><media><video><samplecharacteristics>${rateXml(cr)}<width>${clip.genislik}</width><height>${clip.yukseklik}</height></samplecharacteristics></video>${clip.ses ? `<audio><samplecharacteristics><depth>16</depth><samplerate>${clip.ses.rate}</samplerate></samplecharacteristics><channelcount>${clip.ses.channels}</channelcount></audio>` : ''}</media></file>`;
     clip._fileWritten = true;
     const label = [s.id, s.sinif, s.not].filter(Boolean).join(' · ');
-    v.push(`<clipitem id="${id}-v${k}"><name>${esc(label)}</name><enabled>TRUE</enabled><duration>${total}</duration>${rateXml(cr)}<start>${t}</start><end>${t + len}</end><in>${inF}</in><out>${outF}</out>${fileXml}${clip.ses ? `<link><linkclipref>${id}-v${k}</linkclipref><mediatype>video</mediatype><trackindex>1</trackindex><clipindex>${k + 1}</clipindex></link><link><linkclipref>${id}-a${k}</linkclipref><mediatype>audio</mediatype><trackindex>1</trackindex><clipindex>${k + 1}</clipindex></link>` : ''}</clipitem>`);
-    if (clip.ses) a.push(`<clipitem id="${id}-a${k}"><name>${esc(label)}</name><enabled>TRUE</enabled><duration>${total}</duration>${rateXml(cr)}<start>${t}</start><end>${t + len}</end><in>${inF}</in><out>${outF}</out><file id="${fileId}"/><sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack></clipitem>`);
+    v.push(`<clipitem id="${id}-v${k}"><name>${esc(label)}</name><enabled>TRUE</enabled><duration>${totalSeq}</duration>${rateXml(sr)}<start>${t}</start><end>${t + len}</end><in>${inF}</in><out>${outF}</out>${fileXml}${clip.ses ? `<link><linkclipref>${id}-v${k}</linkclipref><mediatype>video</mediatype><trackindex>1</trackindex><clipindex>${k + 1}</clipindex></link><link><linkclipref>${id}-a${k}</linkclipref><mediatype>audio</mediatype><trackindex>1</trackindex><clipindex>${k + 1}</clipindex></link>` : ''}</clipitem>`);
+    if (clip.ses) a.push(`<clipitem id="${id}-a${k}"><name>${esc(label)}</name><enabled>TRUE</enabled><duration>${totalSeq}</duration>${rateXml(sr)}<start>${t}</start><end>${t + len}</end><in>${inF}</in><out>${outF}</out><file id="${fileId}"/><sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack></clipitem>`);
     markers.push(`<marker><name>${esc(s.id)}</name><comment>${esc([s.sinif, s.not, `puan ${s.puan}`].filter(Boolean).join(' · '))}</comment><in>${t}</in><out>-1</out></marker>`);
     t += len;
   });

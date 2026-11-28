@@ -14,11 +14,12 @@ Orijinal dosyalara dokunmaz. Sonuçlar klasörün içindeki `_HM4-Ayiklama` klas
 1. **Node.js 20+**: nodejs.org › LTS sürümünü indirip kurun.
 2. **ffmpeg**: Terminal'de `brew install ffmpeg`
    (Homebrew yoksa önce brew.sh sayfasındaki tek satırlık komutla kurun.)
-3. Bu klasörü kalıcı bir yere koyun, ör. `Belgeler/HM4/hm4-ayikla`.
-4. Terminal'de: `node ~/Documents/HM4/hm4-ayikla/cli.js --kur`
+3. Bu klasörü iCloud dışında kalıcı bir yere kopyalayın (Belgeler iCloud'a bağlıysa dosyalar bazen buluta kalkar):
+   `mkdir -p ~/HM4 && cp -R ~/Documents/HM4/hm4-ayikla ~/HM4/`
+4. Terminal'de: `node ~/HM4/hm4-ayikla/cli.js --kur`
    Claude masaüstü uygulamasına "hm4-ayikla" aracı eklenir. Claude'u Cmd+Q ile kapatıp açın.
 
-Kontrol: `node ~/Documents/HM4/hm4-ayikla/cli.js --kontrol`
+Kontrol: `node ~/HM4/hm4-ayikla/cli.js --kontrol`
 
 ## Claude ile kullanım
 

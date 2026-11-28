@@ -7,12 +7,23 @@ const gridDiff = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d += 
 
 const SIM = { siki: 18, normal: 14, gevsek: 10 }; // dHash farkı bu değerin altındaysa "benzer"
 // Sarsıntı toleransı: pencerenin ortalama ve %90'lık titreme sınırı (160 px genişlikte, kare başına piksel)
-const SHAKE = { siki: [0.6, 1.5], normal: [0.9, 2], gevsek: [1.3, 3] };
+// [ortalama titreme, %90 titreme, art arda izin verilen kısa kusur karesi, pencerede kusurlu kare oranı]
+// Elde çekimde (özellikle dans/halay) tek tük titreyen kareler olur; bunlar kurguda fark edilmez, pencereyi öldürmesin.
+const SHAKE = { siki: [0.6, 1.5, 0, 0], normal: [1.1, 3, 2, 0.08], gevsek: [1.6, 4.5, 3, 0.12] };
+const SOFT = new Set(['sarsıntılı', 'çok hızlı çevirme', 'odak dışı / bulanık']);
 
 // Kare kare durum: hangi kare kullanılamaz ve neden
 function flags(r) {
   const n = r.t.length;
-  const cut = r.mad.map((m) => m > 30);
+  // Ani geçiş: kamera dosyası tek çekimdir, gerçek geçiş nadirdir. Işık oyunları ve hareketli kalabalık (dans, halay)
+  // kare farkını sürekli yüksek tutar; bu yüzden geçiş sayılması için farkın çevresindeki 1 sn'nin ortancasından çok yüksek olması gerekir.
+  const W1 = Math.round(r.afps);
+  const cut = r.mad.map((m, i) => {
+    if (m < 45) return false;
+    const around = [];
+    for (let j = Math.max(0, i - W1); j <= Math.min(n - 1, i + W1); j++) if (j !== i) around.push(r.mad[j]);
+    return m > 3.5 * Math.max(5, pct(around, 0.5));
+  });
   // Netlik referansı yereldir: aynı sahne içinde (ani geçişler arası) ±4 sn'deki karelerin %75'lik değeri.
   // Böylece dokusu az bir sahne (gökyüzü, duvar) "bulanık" sanılmaz; odak kaçan an komşularına göre düşük kalır.
   const seg = new Int32Array(n); for (let i = 1; i < n; i++) seg[i] = seg[i - 1] + (cut[i] ? 1 : 0);
@@ -79,7 +90,7 @@ function distance(sa, sb) {
  * secme: { bas, son, puan, netlik, sarsinti, imza }
  */
 function findSelects(r, { min = 4, max = 5, kenar = 0.6, benzerlik = 'normal', sarsinti = 'normal', enFazla = 8 } = {}) {
-  const [jMean, jP90] = SHAKE[sarsinti] || SHAKE.normal;
+  const [jMean, jP90, maxRun, softFrac] = SHAKE[sarsinti] || SHAKE.normal;
   const f = flags(r);
   const n = r.t.length, fps = r.afps, dur = r.info.duration;
   const lo = Math.round(min * fps), hi = Math.round(max * fps), step = Math.max(1, Math.round(fps / 4));
@@ -87,9 +98,16 @@ function findSelects(r, { min = 4, max = 5, kenar = 0.6, benzerlik = 'normal', s
   const thr = SIM[benzerlik] ?? SIM.normal;
 
   // Önek toplamlar
-  const bad = new Int32Array(n + 1), cuts = new Int32Array(n + 1), js = new Float64Array(n + 1), sq = new Float64Array(n + 1), ex = new Float64Array(n + 1);
+  // Sert kusur (siyah, karanlık, patlamış) hiç olmasın; yumuşak kusur (kısa titreme, hızlı çevirme, anlık odak) kısa ve az olsun.
+  // runEnd[i]: i'de biten yumuşak kusur dizisinin uzunluğu
+  const runLen = new Int32Array(n);
+  for (let i = 0; i < n; i++) runLen[i] = f.why[i] && SOFT.has(f.why[i]) ? (i ? runLen[i - 1] : 0) + 1 : 0;
+  const longRun = new Int32Array(n + 1); // önek: maxRun'u aşan kare sayısı
+  for (let i = 0; i < n; i++) longRun[i + 1] = longRun[i] + (runLen[i] > maxRun ? 1 : 0);
+  const bad = new Int32Array(n + 1), soft = new Int32Array(n + 1), cuts = new Int32Array(n + 1), js = new Float64Array(n + 1), sq = new Float64Array(n + 1), ex = new Float64Array(n + 1);
   for (let i = 0; i < n; i++) {
-    bad[i + 1] = bad[i] + (f.why[i] ? 1 : 0);
+    bad[i + 1] = bad[i] + (f.why[i] && !SOFT.has(f.why[i]) ? 1 : 0);
+    soft[i + 1] = soft[i] + (f.why[i] && SOFT.has(f.why[i]) ? 1 : 0);
     cuts[i + 1] = cuts[i] + (f.cut[i] ? 1 : 0);
     js[i + 1] = js[i] + Math.min(f.jit[i], 4);
     sq[i + 1] = sq[i] + Math.min(1, r.sharp[i] / (0.6 * f.ref[i]));
@@ -103,6 +121,8 @@ function findSelects(r, { min = 4, max = 5, kenar = 0.6, benzerlik = 'normal', s
     for (let L = Math.min(hi, last - a); L >= lo; L -= step) {
       const b = a + L;
       if (bad[b] - bad[a] > 0) continue;
+      if (longRun[b] - longRun[a] > 0 || soft[b] - soft[a] > softFrac * L) continue;
+      if (f.why[a] || f.why[b - 1]) continue; // pencere kusurlu kareyle başlayıp bitmesin
       if (cuts[b] - cuts[a + 1] > 0) continue; // pencerenin içinde ani geçiş yok (ilk kare hariç)
       const mj = (js[b] - js[a]) / L;
       if (mj > jMean || p90jit(a, b) > jP90) continue;
