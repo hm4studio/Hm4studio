@@ -503,6 +503,30 @@ const CARD_SQL = `
     (SELECT CASE WHEN k.signed_at IS NOT NULL THEN 'imzali' ELSE 'bekliyor' END FROM contracts k WHERE k.couple_id = c.id AND k.cancelled_at IS NULL ORDER BY k.id DESC LIMIT 1) AS contract_status
   FROM couples c`;
 
+// Albüm projeleri: çifte bağlı olmayan (sıfırdan) albümler. Fotoğrafların ekran boyu kopyası sunucuda,
+// orijinaller kullanıcının cihazında kalır; baskıda klasör seçilip dosya adından eşleştirilir.
+addColumn('couples', 'album_draft_at', 'TEXT');
+db.exec(`
+CREATE TABLE IF NOT EXISTS album_projects (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  size TEXT NOT NULL DEFAULT '',
+  draft TEXT,
+  draft_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS project_photos (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES album_projects(id) ON DELETE CASCADE,
+  file_key TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL DEFAULT '',
+  w INTEGER, h INTEGER,
+  shot TEXT NOT NULL DEFAULT '',
+  upload_key TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS project_photos_p ON project_photos(project_id);`);
+
 // Fotoğraflar dosya adındaki seri numarasına göre sıralanır (DSC09998, DSC09999, DSC10000…);
 // yükleme aynı anda birkaç dosyayla yapıldığından yükleme sırası karışık olabilir.
 const serialCmp = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
@@ -735,7 +759,28 @@ module.exports = {
   markTourSeen: (id) => q("UPDATE couples SET tour_seen_at = datetime('now') WHERE id = ? AND tour_seen_at IS NULL").run(id),
   markAppOpen: (id) => q("UPDATE couples SET app_first_at = COALESCE(app_first_at, datetime('now')), app_last_at = datetime('now') WHERE id = ?").run(id),
   setDownloadOverride: (id, on) => q('UPDATE couples SET dl_override = ? WHERE id = ?').run(on ? 1 : 0, id),
-  setAlbumDraft: (id, json) => q('UPDATE couples SET album_draft = ? WHERE id = ?').run(json || null, id),
+  setAlbumDraft: (id, json) => q("UPDATE couples SET album_draft = ?, album_draft_at = datetime('now') WHERE id = ?").run(json || null, id),
+  // Albümler ekranı: albüm işi olan çiftler (taslak, tasarım durumu, kilitli seçim ya da düzenlenmiş fotoğraf)
+  listAlbumCouples: () => q(`SELECT c.id, c.name, c.ref_no, c.album_draft, c.album_draft_at, c.album_design_state, c.album_design_at, c.album_locked, c.delivered_at,
+      (SELECT COUNT(*) FROM favorites f WHERE f.couple_id = c.id) AS fav_count,
+      (SELECT COUNT(*) FROM photos p WHERE p.couple_id = c.id AND p.kind = 'duzenli') AS edited_count,
+      (SELECT COUNT(*) FROM album_pages a WHERE a.couple_id = c.id AND a.status = 'degisiklik') AS change_pages,
+      o.boyut, o.lab_at, o.arrived_at, o.sent_at
+    FROM couples c LEFT JOIN album_orders o ON o.couple_id = c.id
+    WHERE c.album_draft IS NOT NULL OR c.album_design_state <> ''
+      OR EXISTS(SELECT 1 FROM photos p WHERE p.couple_id = c.id AND p.kind = 'duzenli')
+      OR (c.album_locked = 1 AND EXISTS(SELECT 1 FROM favorites f WHERE f.couple_id = c.id))`).all(),
+  listProjects: () => q(`SELECT j.*, (SELECT COUNT(*) FROM project_photos p WHERE p.project_id = j.id) AS photo_count FROM album_projects j ORDER BY COALESCE(j.draft_at, j.created_at) DESC`).all(),
+  getProject: (id) => q('SELECT * FROM album_projects WHERE id = ?').get(id) || null,
+  addProject: (name, size) => Number(q('INSERT INTO album_projects(name, size) VALUES(?, ?)').run(name, size || '').lastInsertRowid),
+  renameProject: (id, name) => q('UPDATE album_projects SET name = ? WHERE id = ?').run(name, id),
+  setProjectDraft: (id, json) => q("UPDATE album_projects SET draft = ?, draft_at = datetime('now') WHERE id = ?").run(json || null, id),
+  deleteProject: (id) => q('DELETE FROM album_projects WHERE id = ?').run(id),
+  listProjectPhotos: (projectId) => q('SELECT * FROM project_photos WHERE project_id = ? ORDER BY id').all(projectId),
+  getProjectPhoto: (id) => q('SELECT * FROM project_photos WHERE id = ?').get(id) || null,
+  projectPhotoByUploadKey: (projectId, key) => q('SELECT id FROM project_photos WHERE project_id = ? AND upload_key = ?').get(projectId, key) || null,
+  addProjectPhoto: (x) => Number(q('INSERT INTO project_photos(project_id, file_key, name, w, h, shot, upload_key) VALUES(?, ?, ?, ?, ?, ?, ?)').run(x.projectId, x.fileKey, x.name || '', x.w || null, x.h || null, x.shot || '', x.uploadKey || null).lastInsertRowid),
+  deleteProjectPhoto: (id) => q('DELETE FROM project_photos WHERE id = ?').run(id),
   setDeliveryOnly: (id, x) => q('UPDATE couples SET delivery_only = ?, season = ?, event_type = ?, dlv_video = ?, album_limit = ? WHERE id = ?').run(x.on ? 1 : 0, x.season || '', x.eventType || '', x.video ? 1 : 0, x.limit, id),
   addTask: (x) => Number(q('INSERT INTO tasks(couple_id, check_id, title, member_id, due_date) VALUES(?, ?, ?, ?, ?)').run(x.coupleId || null, x.checkId || null, x.title, x.memberId || null, x.dueDate).lastInsertRowid),
   getTask: (id) => q('SELECT * FROM tasks WHERE id = ?').get(id),
@@ -902,7 +947,7 @@ module.exports = {
 
   // ── Demo sıfırlama: görüşler ve gerçek admin hesapları korunur ──
   resetDemoData: () => db.exec(`
-    DELETE FROM contracts; DELETE FROM push_subs WHERE kind = 'couple'; DELETE FROM favorites; DELETE FROM ps_jobs; DELETE FROM photo_versions; DELETE FROM orig_purge; DELETE FROM photos; DELETE FROM videos; DELETE FROM event_team; DELETE FROM staff_payments; DELETE FROM staff_archive; DELETE FROM team_rates; DELETE FROM team; DELETE FROM packages; DELETE FROM events; DELETE FROM payments; DELETE FROM couples; DELETE FROM portfolio; DELETE FROM leads; DELETE FROM notifications; DELETE FROM activity;
+    DELETE FROM contracts; DELETE FROM push_subs WHERE kind = 'couple'; DELETE FROM favorites; DELETE FROM ps_jobs; DELETE FROM photo_versions; DELETE FROM orig_purge; DELETE FROM photos; DELETE FROM videos; DELETE FROM event_team; DELETE FROM staff_payments; DELETE FROM staff_archive; DELETE FROM team_rates; DELETE FROM team; DELETE FROM packages; DELETE FROM events; DELETE FROM payments; DELETE FROM couples; DELETE FROM portfolio; DELETE FROM leads; DELETE FROM notifications; DELETE FROM activity; DELETE FROM project_photos; DELETE FROM album_projects;
     DELETE FROM settings WHERE key = 'hero_portfolio_id';
     DELETE FROM sessions WHERE kind = 'couple';
     DELETE FROM sessions WHERE kind = 'admin' AND user_id IN (SELECT id FROM admins WHERE username = 'demo');

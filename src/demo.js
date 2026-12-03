@@ -50,6 +50,7 @@ function seed() {
   db.resetDemoData();
   fs.rmSync(path.join(config.privateDir, 'couples'), { recursive: true, force: true });
   fs.rmSync(path.join(config.publicMediaDir, 'portfolio'), { recursive: true, force: true });
+  fs.rmSync(path.join(config.privateDir, 'projects'), { recursive: true, force: true });
   demoAdminId();
 
   const c = getContent();

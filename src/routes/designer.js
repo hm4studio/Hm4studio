@@ -4,7 +4,11 @@
 const db = require('../db');
 const demo = require('../demo');
 const { getContent } = require('../content');
-const { html, json, readJson, redirect, HttpError } = require('../http');
+const { html, json, readJson, readBody, readForm, redirect, sendFile, HttpError } = require('../http');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const config = require('../config');
+const albumsView = require('../views/albums');
 const { requireAdmin, checkCsrf, toId } = require('./guards');
 const views = require('../views/designer');
 const editorView = require('../views/editor');
@@ -109,12 +113,23 @@ function register(router) {
     const stage = editorView.STAGES.some((s) => s.key === query.get('asama')) ? query.get('asama') : '';
     html(res, editorView.editorPage(getContent(), { jobs, stage, csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req), tools: { connected: ps.tokenInfo().has } }));
   });
+  // Albümler ekranı (liste) · ?cift= çiftin albümü · ?proje= bağımsız albüm projesi
   router.get('/admin/album', (req, res, { query }) => {
     if (!requireAdmin(req, res)) return;
-    const couples = db.listEditedCouples();
-    const id = query.get('cift') ? toId(query.get('cift')) : 0;
-    const sel = id ? db.getCouple(id) : null;
-    html(res, views.designerPage(getContent(), { couples, selected: sel, csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req) }));
+    const common = { csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req) };
+    const cid = query.get('cift') ? toId(query.get('cift')) : 0;
+    if (cid) {
+      const sel = db.getCouple(cid);
+      if (!sel) return redirect(res, '/admin/album');
+      return html(res, views.designerPage(getContent(), { selected: sel, ...common }));
+    }
+    const pid = query.get('proje') ? toId(query.get('proje')) : 0;
+    if (pid) {
+      const pj = db.getProject(pid);
+      if (!pj) return redirect(res, '/admin/album');
+      return html(res, views.designerPage(getContent(), { project: pj, ...common }));
+    }
+    html(res, albumsView.albumsPage(getContent(), { items: albumItems(), starters: starterCouples(), ...common }));
   });
   router.get('/admin/ciftler/:id/tasarimci', (req, res, { params }) => {
     if (!requireAdmin(req, res)) return;
@@ -154,6 +169,7 @@ function register(router) {
     json(res, { ok: true });
   });
   registerExtra(router, coupleOr404);
+  registerProjects(router);
 }
 
 // Tasarımcıdan aktarılmış ama artık karşılığı olmayan yaprakları sil ("Yaprak 07.jpg" gibi adlarla)
@@ -170,6 +186,149 @@ function registerExtra(router, coupleOr404) {
       if (page) { db.deleteAlbumPage(page.id); media.removeCouplePhoto(couple.id, page.file_key); n++; }
     }
     json(res, { ok: true, deleted: n });
+  });
+}
+
+
+// ── Albümler ekranı ──
+const parseDraft = (t) => { try { return t ? JSON.parse(t) : null; } catch { return null; } };
+function draftInfo(d) {
+  const pages = d && Array.isArray(d.pages) ? d.pages.filter((l) => Array.isArray(l) && l.length) : [];
+  const first = pages[0] || [];
+  const cfg = (d && d.cfg) || {};
+  const size = cfg.pw && cfg.ph ? `${cfg.pw}×${cfg.ph}` : '';
+  const planned = Math.max(pages.length, parseInt(cfg.leaves, 10) || 0);
+  return { leaves: pages.length, planned, sheet: d && Number.isInteger(d.sheet) ? d.sheet + 1 : 1, size, cover: (first.length > 1 ? first : pages.flat()).slice(0, 2) };
+}
+function coupleStatus(c, info) {
+  if (c.arrived_at) return ['tamam', 'Tamamlandı'];
+  if (c.lab_at) return ['baski', 'Baskıda'];
+  if (c.album_design_state === 'onaylandi') return ['ok', 'Onaylandı'];
+  if (c.album_design_state === 'degisiklik') return ['duz', 'Düzeltme istendi'];
+  if (c.album_design_state === 'hazir') return ['onay', 'Çift onayında'];
+  if (info.leaves) return ['yarim', 'Yarım'];
+  return ['yok', 'Başlanmadı'];
+}
+function albumItems() {
+  const items = [];
+  for (const c of db.listAlbumCouples()) {
+    const d = parseDraft(c.album_draft), info = draftInfo(d);
+    const [st, label] = coupleStatus(c, info);
+    const note = st === 'duz' ? (c.change_pages ? `${c.change_pages} yaprakta not var` : 'Çift değişiklik istedi')
+      : st === 'onay' ? 'Çiftin incelemesinde' : st === 'ok' ? 'Baskıya hazır' : st === 'baski' ? 'Tedarikçide'
+      : st === 'tamam' ? 'Albüm geldi' : st === 'yarim' ? `Kaldığınız yaprak: ${info.sheet}`
+      : c.fav_count ? `${c.fav_count} fotoğraf seçildi` : `${c.edited_count} düzenlenmiş fotoğraf`;
+    items.push({
+      kind: 'cift', id: c.id, name: c.name, ref: c.ref_no || '', href: `/admin/album?cift=${c.id}`,
+      st, label, note, size: info.size || String(c.boyut || ''), leaves: info.leaves, planned: info.planned,
+      at: c.album_draft_at || c.album_design_at || '', cover: info.cover.map((id) => `/m/${id}/thumb`),
+    });
+  }
+  for (const j of db.listProjects()) {
+    const info = draftInfo(parseDraft(j.draft));
+    items.push({
+      kind: 'proje', id: j.id, name: j.name, ref: '', href: `/admin/album?proje=${j.id}`,
+      st: info.leaves ? 'yarim' : 'yok', label: info.leaves ? 'Yarım' : 'Başlanmadı',
+      note: info.leaves ? `Kaldığınız yaprak: ${info.sheet}` : `${j.photo_count} fotoğraf`,
+      size: info.size || j.size, leaves: info.leaves, planned: info.planned, photos: j.photo_count,
+      at: j.draft_at || j.created_at, cover: info.cover.map((id) => `/admin/projeler/${j.id}/f/${id}/thumb`),
+    });
+  }
+  return items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+// "Yeni albüm · Çiftten başla": seçimi biten (kilitli) ya da düzenlenmiş fotoğrafı olan, henüz taslağı olmayan çiftler
+function starterCouples() {
+  return db.listAlbumCouples().filter((c) => !c.album_draft && !c.album_design_state && !c.arrived_at)
+    .map((c) => ({ id: c.id, name: c.name, n: c.fav_count || c.edited_count, what: c.fav_count ? 'seçim' : 'düzenlenmiş' }));
+}
+
+// ── Bağımsız albüm projeleri ──
+const cleanName = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+function registerProjects(router) {
+  const admin = (req) => { if (req.session?.kind !== 'admin') throw new HttpError(401, 'Oturum gerekli'); };
+  const projectOr404 = (id) => { const p = db.getProject(toId(id)); if (!p) throw new HttpError(404, 'Proje bulunamadı'); return p; };
+  const photoJson = (j, p) => {
+    const u = (v) => `/admin/projeler/${j.id}/f/${p.id}/${v}?v=${String(p.file_key).slice(0, 8)}`;
+    return { id: p.id, name: p.name || `foto-${p.id}`, w: p.w || 3, h: p.h || 2, thumb: u('thumb'), src: u('display'), full: u('display'), fileId: p.id, edited: false, cover: false, shot: p.shot || '', proj: true };
+  };
+
+  router.post('/admin/projeler', async (req, res) => {
+    admin(req); checkCsrf(req);
+    const body = await readJson(req);
+    const name = cleanName(body.name);
+    if (!name) throw new HttpError(400, 'Projeye bir ad verin.');
+    const id = db.addProject(name, cleanName(body.size));
+    json(res, { ok: true, id, url: `/admin/album?proje=${id}` });
+  });
+
+  router.get('/admin/projeler/:id/tasarimci.json', (req, res, { params }) => {
+    admin(req);
+    const j = projectOr404(params.id);
+    const m = String(j.size || '').match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)/i);
+    json(res, {
+      set: 'proje', favCount: 0, editedCount: 0,
+      couple: { id: null, name: j.name, locked: false, refNo: '' },
+      photos: db.listProjectPhotos(j.id).map((p) => photoJson(j, p)), pool: [],
+      draft: parseDraft(j.draft), albumPages: [], size: m ? `${m[1]}x${m[2]}` : '', pagesHint: '',
+    });
+  });
+
+  router.post('/admin/projeler/:id/tasarimci/taslak', async (req, res, { params }) => {
+    admin(req); checkCsrf(req);
+    const j = projectOr404(params.id);
+    const body = await readJson(req);
+    const text = body && typeof body === 'object' ? JSON.stringify({ ...body, set: 'proje' }) : '';
+    if (text.length > 200 * 1024) throw new HttpError(413, 'Taslak çok büyük.');
+    db.setProjectDraft(j.id, text || null);
+    json(res, { ok: true });
+  });
+
+  router.post('/admin/projeler/:id/fotograf', async (req, res, { params }) => {
+    admin(req); checkCsrf(req);
+    const j = projectOr404(params.id);
+    if (config.demoMode && db.listProjectPhotos(j.id).length >= config.demoMaxPhotos) throw new HttpError(400, 'Demoda bir projeye daha fazla fotoğraf eklenemez.');
+    media.markUploadActivity();
+    const uploadKey = /^[a-f0-9]{32}$/.test(String(req.headers['x-upload-key'] || '')) ? String(req.headers['x-upload-key']) : null;
+    const seen = uploadKey && db.projectPhotoByUploadKey(j.id, uploadKey);
+    if (seen) { req.resume(); return json(res, { ok: true, photo: photoJson(j, db.getProjectPhoto(seen.id)), again: true }); }
+    const body = await readBody(req, config.maxUploadBytes);
+    const parts = media.splitParts(req, body);
+    const fileKey = crypto.randomBytes(16).toString('hex');
+    media.saveProjectPhoto(j.id, fileKey, parts);
+    const dim = media.jpegSize(parts.display) || {};
+    const name = cleanName(decodeURIComponent(String(req.headers['x-filename'] || ''))).slice(0, 160);
+    const shot = /^\d{4}[:-]\d{2}[:-]\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(String(req.headers['x-shot'] || '')) ? String(req.headers['x-shot']) : '';
+    const id = db.addProjectPhoto({ projectId: j.id, fileKey, name, w: dim.w, h: dim.h, shot, uploadKey });
+    json(res, { ok: true, photo: photoJson(j, db.getProjectPhoto(id)) });
+  });
+
+  router.get('/admin/projeler/:id/f/:pid/:variant', (req, res, { params, query }) => {
+    admin(req);
+    const p = db.getProjectPhoto(toId(params.pid));
+    if (!p || p.project_id !== toId(params.id)) throw new HttpError(404, 'Bulunamadı');
+    const file = params.variant === 'thumb' ? 'thumb.jpg' : params.variant === 'display' ? 'display.jpg' : null;
+    const dir = media.projectDir(p.project_id, p.file_key);
+    if (!file || !fs.existsSync(path.join(dir, file))) throw new HttpError(404, 'Bulunamadı');
+    sendFile(req, res, dir, file, { cache: query.get('v') === String(p.file_key).slice(0, 8) ? 'private, max-age=604800' : 'private, no-cache' });
+  });
+
+  router.post('/admin/projeler/:id/ad', async (req, res, { params }) => {
+    admin(req); checkCsrf(req);
+    const j = projectOr404(params.id);
+    const name = cleanName((await readJson(req)).name);
+    if (!name) throw new HttpError(400, 'Ad boş olamaz.');
+    db.renameProject(j.id, name);
+    json(res, { ok: true, name });
+  });
+
+  router.post('/admin/projeler/:id/sil', async (req, res, { params }) => {
+    if (!requireAdmin(req, res)) return;
+    const form = await readForm(req);
+    checkCsrf(req, form.csrf);
+    const j = projectOr404(params.id);
+    db.deleteProject(j.id);
+    media.removeProjectFolder(j.id);
+    redirect(res, '/admin/album');
   });
 }
 

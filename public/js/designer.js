@@ -7,6 +7,7 @@
   if (!root) return;
   const base = root.dataset.base;
   const local = !base;
+  const isProj = root.dataset.kind === 'proje'; // bağımsız albüm projesi (çift yok)
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const $ = (s) => root.querySelector(s);
   const $$ = (s) => [...root.querySelectorAll(s)];
@@ -1053,7 +1054,7 @@
     const item = (t, fn) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.addEventListener('click', () => { closeCtx(); fn(); }); ctx.appendChild(b); };
     item('Değiştir…', () => openReplace(id));
     item('Kadrajı düzenle', () => enterEdit(id));
-    if (!local) item("Photoshop'ta düzenle", () => { S.sel = id; sendToPs(); });
+    if (!local && !isProj) item("Photoshop'ta düzenle", () => { S.sel = id; sendToPs(); });
     item('Kenara al', () => { removeFromAlbum(id); tidy(); render(); scheduleSave(); });
     document.body.appendChild(ctx);
     const r = ctx.getBoundingClientRect();
@@ -1075,7 +1076,7 @@
     const tabs = el('div', 'dz-rp__tabs');
     const grid = el('div', 'dz-rp__grid');
     const foot = el('div', 'dz-rp__ft');
-    const fileBtn = el('label', 'btn btn--outline btn--sm', local ? 'Bilgisayardan seç' : 'Bilgisayardan yükle');
+    const fileBtn = el('label', 'btn btn--outline btn--sm', local ? 'Bilgisayardan seç' : isProj ? 'Cihazdan ekle' : 'Bilgisayardan yükle');
     const fi = el('input'); fi.type = 'file'; fi.accept = 'image/jpeg,image/png,image/webp'; fi.hidden = true; fileBtn.appendChild(fi);
     const close = el('button', 'btn btn--text btn--sm', 'Vazgeç'); close.type = 'button'; close.addEventListener('click', () => dlg.close());
     foot.append(fileBtn, close);
@@ -1108,7 +1109,7 @@
     q.addEventListener('input', draw);
     fi.addEventListener('change', async () => {
       const f = fi.files[0]; if (!f) return;
-      if (local) { const before = S.photos.length; await addFiles([f]); const np = S.photos[before]; dlg.close(); if (np) replacePhoto(id, np.id); return; }
+      if (local || isProj) { const before = S.photos.length; await addFiles([f]); const np = S.photos[before]; dlg.close(); if (np) replacePhoto(id, np.id); return; }
       dlg.close();
       const nid = await uploadEdited(f);
       if (!nid) return;
@@ -1150,7 +1151,7 @@
   let psTimer = null, psSeen = new Set();
   async function sendToPs() {
     const p = S.sel && photoById(S.sel);
-    if (!p || local) return;
+    if (!p || local || isProj) return;
     try {
       const r = await fetch(`${base}/ps-gonder`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ photoId: p.id, fileId: p.fileId || p.id }) });
       const d = await r.json();
@@ -1163,7 +1164,7 @@
   }
   async function psPoll() {
     clearTimeout(psTimer);
-    if (local) return;
+    if (local || isProj) return;
     try {
       const r = await fetch(`${base}/ps-durum`, { credentials: 'same-origin' });
       const d = await r.json();
@@ -1196,7 +1197,7 @@
   async function renderVersions() {
     const box = $('[data-versions]'); if (!box) return;
     const p = S.sel && photoById(S.sel);
-    if (!p || local) { box.hidden = true; versionsFor = null; return; }
+    if (!p || local || isProj) { box.hidden = true; versionsFor = null; return; }
     const fid = p.fileId || p.id;
     if (versionsFor === `${fid}:${p.src}`) return;
     versionsFor = `${fid}:${p.src}`;
@@ -1332,9 +1333,13 @@
       status('Paylaşım menüsü açılamadı. Yaprak sayısı çoksa tek tek "Bu yaprağı kaydet" ile deneyin.');
     }
   }
-  async function exportLeaves(which) {
+  async function exportLeaves(which, origChecked) {
     const list = which === 'one' ? [S.sheet] : filled();
     if (!list.length || !(S.pages[list[0]] || []).length) { status('Bu yaprak boş.'); return; }
+    if (isProj && !origChecked) {
+      const need = [...new Set(list.flatMap((i) => S.pages[i]))].map(photoById).filter((p) => p && !p.orig);
+      if (need.length) { openOriginals(which, need); return; }
+    }
     const k = printScale(), dpi = Math.round(k * 25.4);
     // Hedef: klasör (bilgisayar), paylaşım/Dosyalar (iPad), yoksa klasik indirme
     let dir = null, mode = 'download';
@@ -1460,26 +1465,136 @@
     const b = await toBlob(c, q); c.width = c.height = 0;
     return URL.createObjectURL(b);
   }
+  async function scaledBlob(img, edge, q) {
+    const k = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const b = await toBlob(c, q); c.width = c.height = 0;
+    return b;
+  }
+  // Bağımsız projede fotoğrafın küçük ve ekran boyu kopyası sunucuya gider (orijinal cihazda kalır)
+  async function uploadProjectPhoto(f, img, shot) {
+    const thumb = await scaledBlob(img, 600, 0.8), display = await scaledBlob(img, 1800, 0.86);
+    const key = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch(`${base}/fotograf`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', Accept: 'application/json', 'X-CSRF-Token': csrf, 'X-Parts': `thumb:${thumb.size},display:${display.size}`, 'X-Filename': encodeURIComponent(f.name), 'X-Shot': shot || '', 'X-Upload-Key': key }, body: new Blob([thumb, display]) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.photo) return d.photo;
+        lastErr = new Error(d.error || 'yüklenemedi');
+        if (r.status >= 400 && r.status < 500) break;
+      } catch (e) { lastErr = e; }
+      await new Promise((res) => setTimeout(res, 800 * (attempt + 1)));
+    }
+    throw lastErr || new Error('yüklenemedi');
+  }
   async function addFiles(files) {
     const list = [...files].filter((f) => /^image\//.test(f.type));
     const failed = [];
+    let errMsg = '';
     busy(true);
     for (let i = 0; i < list.length; i++) {
       const f = list[i];
-      status(`Hazırlanıyor: ${i + 1} / ${list.length}…`);
+      status(`${isProj ? 'Yükleniyor' : 'Hazırlanıyor'}: ${i + 1} / ${list.length}…`);
       let shot = '';
       try { shot = exifShot(await f.slice(0, 256 * 1024).arrayBuffer()); } catch { shot = ''; }
       const url = URL.createObjectURL(f);
       const img = new Image(); img.src = url;
       try { await img.decode(); } catch { failed.push(f.name); URL.revokeObjectURL(url); continue; }
-      const p = { id: S.nextId++, name: f.name, w: img.naturalWidth, h: img.naturalHeight, thumb: await shrink(img, 600, 0.8), src: await shrink(img, 1800, 0.86), full: url, edited: false, cover: false, shot };
+      let p;
+      if (isProj) {
+        try { p = await uploadProjectPhoto(f, img, shot); } catch (e) { failed.push(f.name); errMsg = e.message || ''; URL.revokeObjectURL(url); continue; }
+        p.full = url; p.orig = true; // bu oturumda baskı için orijinal elde
+      } else {
+        p = { id: S.nextId++, name: f.name, w: img.naturalWidth, h: img.naturalHeight, thumb: await shrink(img, 600, 0.8), src: await shrink(img, 1800, 0.86), full: url, edited: false, cover: false, shot };
+      }
       S.photos.push(p); S.out.push(p.id);
+      if (isProj && (i % 10 === 9)) { indexPhotos(); render(); }
     }
     indexPhotos();
     S.out = sortPhotos(S.out.map(photoById)).map((p) => p.id);
     busy(false);
     render();
-    status(`${S.photos.length} fotoğraf hazır.${failed.length ? ` Okunamayan: ${failed.join(', ')}.` : ' "Otomatik diz" ile yerleştirin.'} Sıfırdan albüm kaydedilmez; bitince yaprakları indirin.`);
+    if (isProj) scheduleSave();
+    const bad = failed.length ? ` Eklenemeyen: ${failed.join(', ')}${errMsg && errMsg !== 'yüklenemedi' ? ` (${errMsg})` : ''}.` : '';
+    status(isProj ? `${S.photos.length} fotoğraf projede, kaydedildi.${bad}${failed.length ? '' : ' "Otomatik diz" ile yerleştirin.'}`
+      : `${S.photos.length} fotoğraf hazır.${failed.length ? ` Okunamayan: ${failed.join(', ')}.` : ' "Otomatik diz" ile yerleştirin.'} Sıfırdan albüm kaydedilmez; bitince yaprakları indirin.`);
+  }
+
+  // Bağımsız projede baskı: yapraktaki fotoğrafların orijinalleri bu oturumda yoksa klasör seçtirilir, dosya adından eşleştirilir
+  const nameKey = (n) => String(n || '').toLowerCase().replace(/\.[a-z0-9]{2,5}$/, '').replace(/[^a-z0-9]/g, '');
+  const serialOf = (n) => { const m = String(n || '').replace(/\.[a-z0-9]{2,5}$/i, '').match(/\d{3,}/g); return m ? m[m.length - 1] : ''; };
+  async function collectDir(dir, out, depth) {
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind === 'file' && /\.(jpe?g|png|webp)$/i.test(name)) out.push(h);
+      else if (h.kind === 'directory' && depth < 3 && !name.startsWith('.')) await collectDir(h, out, depth + 1);
+    }
+  }
+  function matchOriginals(need, files) {
+    const byKey = new Map(), bySer = new Map();
+    files.forEach((f) => { const k = nameKey(f.name), s2 = serialOf(f.name); if (k && !byKey.has(k)) byKey.set(k, f); if (s2 && !bySer.has(s2)) bySer.set(s2, f); });
+    const miss = [];
+    need.forEach((p) => {
+      const f = byKey.get(nameKey(p.name)) || (serialOf(p.name) && bySer.get(serialOf(p.name)));
+      if (f) { p.full = URL.createObjectURL(f); p.orig = true; } else miss.push(p);
+    });
+    return miss;
+  }
+  function openOriginals(which, need) {
+    const total = need.length;
+    const dlg = el('dialog', 'dz-og');
+    dlg.appendChild(el('h2', '', 'Baskı dosyası'));
+    dlg.appendChild(el('p', 'muted', 'Tam kalite için orijinal fotoğrafların klasörünü seçin; sistem dosya adlarından eşleştirir. Fotoğrafları bu cihazdan bu oturumda eklediyseniz istenmez.'));
+    const box = el('div', 'dz-og__box');
+    const line = el('div', '', `Bu yapraklarda orijinali bulunmayan ${total} fotoğraf var.`);
+    const bar = el('div', 'dz-og__bar'); const fill = el('i'); bar.appendChild(fill);
+    const res = el('div', 'muted', 'Henüz klasör seçilmedi.');
+    box.append(line, bar, res);
+    const note = el('p', 'muted', 'Eşleşmeyenler ekran boyundaki kopyadan (düşük kalite) basılır.');
+    const ft = el('div', 'dz-og__ft');
+    const cancel = el('button', 'btn btn--text', 'Vazgeç'); cancel.type = 'button';
+    const pick = el('label', 'btn btn--outline', 'Klasör seç');
+    const fi = el('input'); fi.type = 'file'; fi.multiple = true; fi.accept = 'image/jpeg,image/png,image/webp'; fi.hidden = true;
+    if ('webkitdirectory' in fi && !touchDevice) fi.webkitdirectory = true;
+    pick.appendChild(fi);
+    const go = el('button', 'btn btn--primary', which === 'one' ? 'Yaprağı kaydet' : 'Tümünü klasöre kaydet'); go.type = 'button';
+    const skip = el('button', 'btn btn--outline', 'Eşleştirmeden devam et'); skip.type = 'button';
+    ft.append(cancel, skip, pick, go);
+    go.hidden = true;
+    dlg.append(box, note, ft);
+    let left = need;
+    const show = () => {
+      const ok = total - left.length;
+      fill.style.width = `${Math.round((ok / total) * 100)}%`;
+      res.textContent = '';
+      const a = el('span', 'dz-og__ok', `${ok} / ${total} fotoğraf eşleşti`); res.appendChild(a);
+      if (left.length) { res.append(' · ', el('span', 'dz-og__no', `${left.length} eksik: `), left.slice(0, 6).map((p) => p.name).join(', ') + (left.length > 6 ? '…' : '')); }
+      res.className = '';
+      pick.firstChild.textContent = left.length ? 'Başka klasör seç' : 'Klasörü değiştir';
+      go.hidden = false; skip.hidden = true;
+    };
+    const handle = (files) => { left = matchOriginals(left, files); show(); };
+    if (window.showDirectoryPicker) {
+      pick.addEventListener('click', async (e) => {
+        e.preventDefault();
+        try {
+          const d = await window.showDirectoryPicker({ id: 'hm4-orig', mode: 'read' });
+          res.textContent = 'Klasör taranıyor…';
+          const hs = []; await collectDir(d, hs, 0);
+          const files = []; for (const h of hs) files.push(await h.getFile());
+          handle(files);
+        } catch (err) { if (!(err && err.name === 'AbortError')) res.textContent = 'Klasör okunamadı; başka klasör seçin.'; }
+      });
+    }
+    fi.addEventListener('change', () => { handle([...fi.files]); fi.value = ''; });
+    cancel.addEventListener('click', () => dlg.close());
+    const run = () => { dlg.close(); exportLeaves(which, true); };
+    go.addEventListener('click', run); skip.addEventListener('click', run);
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.appendChild(dlg);
+    dlg.showModal();
   }
 
   // ── Olaylar ──
@@ -1543,7 +1658,8 @@
   $$('[data-export]').forEach((b) => b.addEventListener('click', () => exportLeaves(b.dataset.export)));
   const sendBtn = $('[data-send]');
   if (sendBtn) sendBtn.addEventListener('click', sendToAlbum);
-  $('[data-source]').addEventListener('change', (e) => {
+  const srcSel = $('[data-source]');
+  if (srcSel) srcSel.addEventListener('change', (e) => {
     if (local && S.photos.length && !window.confirm('Sıfırdan albüm kaydedilmez. Bu çalışmadan çıkılsın mı?')) { e.target.value = ''; return; }
     window.location.href = e.target.value ? `/admin/album?cift=${e.target.value}` : '/admin/album';
   });
@@ -1569,6 +1685,20 @@
   });
   let rz = null;
   window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(render, 120); });
+
+  const renameBtn = $('[data-rename]');
+  if (renameBtn) renameBtn.addEventListener('click', async () => {
+    const n = (window.prompt('Proje adı', S.couple.name || '') || '').trim();
+    if (!n || n === S.couple.name) return;
+    try {
+      const r = await fetch(`${base}/ad`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ name: n }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      S.couple.name = d.name; $('[data-pname]').textContent = d.name; document.title = `Albüm · ${d.name}`;
+    } catch (e) { status(e.message || 'Ad değiştirilemedi.'); }
+  });
+  const delForm = $('[data-del]');
+  if (delForm) delForm.addEventListener('submit', (e) => { if (!window.confirm('Proje ve yüklenen fotoğraf kopyaları silinsin mi? Bu geri alınamaz.')) e.preventDefault(); else { dirty = false; clearTimeout(saveT); } });
 
   // ── Başlangıç ──
   function applyDraft(d) {
@@ -1614,7 +1744,7 @@
       }
       if (switching) scheduleSave();
       const withTime = S.photos.filter((p) => p.shot).length;
-      if (!S.photos.length) status('Bu çiftte gösterilecek fotoğraf yok.');
+      if (!S.photos.length) status(isProj ? 'Projeye fotoğraf ekleyerek başlayın (sağ üstte "Fotoğraf ekle").' : 'Bu çiftte gösterilecek fotoğraf yok.');
       else status(`${S.photos.length} fotoğraf${S.set === 'duzenli' ? ' (tüm düzenlenmişler)' : ''}.${withTime ? '' : ' Çekim saati bilgisi bulunamadı; dosya adına göre sıralanır.'}${S.pages.some((l) => l.length) ? '' : ' "Otomatik diz" ile başlayın.'}`);
       $('[data-save]').textContent = d && !switching ? 'Taslak açıldı' : '';
     } catch { status('Fotoğraflar alınamadı. Sayfayı yenileyin.'); }

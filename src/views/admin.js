@@ -19,12 +19,13 @@ function adminNav(active, csrf, demoAdmin = false) {
     { href: '/admin/ciftler', label: 'Çiftler', key: 'list', icon: 'heart' },
     { href: '/admin/siparisler', label: 'Siparişler', key: 'orders', icon: 'book' },
     { href: '/admin/editor', label: 'Editör', key: 'editor', icon: 'image' },
+    { href: '/admin/album', label: 'Albümler', key: 'album', icon: 'folder' },
     { href: '/admin/gorevler', label: 'Görevler', key: 'tasks', icon: 'tasks' },
     { href: '/admin/rapor', label: 'Rapor', key: 'report', icon: 'chart' },
     { href: '/admin/hesap', label: 'Ayarlar', key: 'settings', icon: 'settings' },
     { href: '/admin/rehber', label: 'Panel rehberi', key: 'help', icon: 'help' },
   ];
-  const cur = SETTINGS_KEYS.includes(active) ? 'settings' : active === 'album' ? 'editor' : active;
+  const cur = SETTINGS_KEYS.includes(active) ? 'settings' : active;
   return h`<nav class="panel-nav" aria-label="Yönetim menüsü">
     ${items.map((i) => h`<a class="panel-nav__link${i.key === 'settings' || i.key === 'help' ? ' panel-nav__link--keep' : ''}${i.key === 'help' ? ' panel-nav__link--icon' : ''}" href="${i.href}"${i.key === cur ? raw(' aria-current="page"') : ''}>${icon(i.icon)}<span>${i.label}</span></a>`)}
     ${logoutForm(csrf)}

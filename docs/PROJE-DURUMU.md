@@ -29,6 +29,11 @@ Son güncelleme: 29 Kasım 2026. Yeni bir sohbette Claude'a "docs/PROJE-DURUMU.m
   - 54 modelin kapak tasarımı `src/data/kapak-tasarim.json` dosyasında.
   - Ana ekran uygulamasında AR, Safari'de açılır; iOS'ta uygulama içinden açılan AR'da kapatma düğmesi olmuyor.
   - Test sayfası: www.hm4studio.com/ar/deneme.html
+- **Albümler ekranı** (soldaki menü › Albümler, `/admin/album`):
+  - Bütün albüm işleri kart kart: durum (Yarım, Düzeltme istendi, Çift onayında, Onaylandı, Baskıda, Başlanmadı, Tamamlandı), kapak, kaldığı yaprak.
+  - "Yeni albüm": çiftten başla ya da **boş proje** (çiftsiz). Boş projede fotoğrafların küçük ve ekran boyu kopyası sunucuya gider, taslak otomatik kaydedilir (tablolar `album_projects`, `project_photos`; dosyalar `private/projects/`).
+  - Boş projede baskı alırken orijinaller bu cihazda değilse klasör seçtirilir, dosya adı/seri numarasından eşleştirilir.
+  - Yaprak kaydetme: bilgisayarda klasör seçilip çiftin adıyla alt klasöre yazılır; iPad'de paylaşım menüsü › "Dosyalara Kaydet".
 
 ## Yarım kalanlar / sıradakiler
 

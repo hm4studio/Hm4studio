@@ -56,6 +56,18 @@ function saveCouplePhoto(coupleId, fileKey, parts) {
   if (parts.original) fs.writeFileSync(path.join(dir, `original.${parts.originalExt}`), parts.original);
 }
 
+// ── Albüm projesi fotoğrafları (gizli klasör; yalnızca küçük ve ekran boyu) ──
+const projectRoot = (projectId) => path.join(config.privateDir, 'projects', String(projectId));
+const projectDir = (projectId, fileKey) => path.join(projectRoot(projectId), fileKey);
+function saveProjectPhoto(projectId, fileKey, parts) {
+  const dir = projectDir(projectId, fileKey);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'thumb.jpg'), parts.thumb);
+  fs.writeFileSync(path.join(dir, 'display.jpg'), parts.display);
+}
+const removeProjectPhoto = (projectId, fileKey) => fs.rmSync(projectDir(projectId, fileKey), { recursive: true, force: true });
+const removeProjectFolder = (projectId) => fs.rmSync(projectRoot(projectId), { recursive: true, force: true });
+
 // JPEG genişlik/yükseklik (SOF işaretinden; dosyanın yalnızca başı okunur)
 function jpegSize(buf) {
   if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
@@ -214,6 +226,7 @@ function markUploadActivity() {
 }
 
 module.exports = {
+  projectDir, saveProjectPhoto, removeProjectPhoto, removeProjectFolder,
   jpegSize,
   thumbSize,
   markUploadActivity,

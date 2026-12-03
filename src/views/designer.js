@@ -1,19 +1,19 @@
 'use strict';
 // Albüm tasarımcısı sayfası (iskelet; çalışma alanını public/js/designer.js kurar).
-const { h, raw } = require('./html');
+const { h } = require('./html');
 const { panelLayout, icon } = require('./components');
 const admin = require('./admin');
 
 const num = (id, label, value, attrs = {}) => h`<div class="field"><label for="${id}">${label}</label><input id="${id}" type="number" inputmode="decimal" value="${value}" step="${attrs.step || 1}" min="${attrs.min ?? 0}" data-cfg></div>`;
 
-function designerPage(c, { couples = [], selected: couple = null, csrf, demoAdmin }) {
-  const base = couple ? `/admin/ciftler/${couple.id}` : '';
+function designerPage(c, { selected: couple = null, project = null, csrf, demoAdmin }) {
+  const base = couple ? `/admin/ciftler/${couple.id}` : project ? `/admin/projeler/${project.id}` : '';
   const body = h`
-  <div class="container dz" data-designer data-base="${base}">
+  <div class="container dz" data-designer data-base="${base}" data-kind="${project ? 'proje' : 'cift'}">
     <div class="dz-head">
       <div>
         <h1 class="page-title">Albüm</h1>
-        <p class="muted dz-sub">${couple ? h`<a href="${base}#album">${couple.name} sayfasına git ${icon('right')}</a>` : 'Bir çift seçin ya da cihazınızdan fotoğraf ekleyerek sıfırdan başlayın.'}</p>
+        <p class="muted dz-sub">${couple ? h`<a href="${base}#album">${couple.name} sayfasına git ${icon('right')}</a>` : 'Bağımsız albüm projesi · otomatik kaydedilir'}</p>
       </div>
       <div class="dz-head__act">
         <span class="dz-save muted" data-save aria-live="polite"></span>
@@ -23,19 +23,18 @@ function designerPage(c, { couples = [], selected: couple = null, csrf, demoAdmi
       </div>
     </div>
 
-    <div class="dz-source">
-      <label class="dz-pick"><span class="dz-pick__lbl">Albüm</span>
-        <select data-source aria-label="Çift seçin">
-          <option value=""${couple ? '' : raw(' selected')}>Sıfırdan albüm · cihazdan fotoğraf</option>
-          ${couples.length ? h`<optgroup label="Düzenlenmiş fotoğrafı olan çiftler">${couples.map((k) => h`<option value="${k.id}"${couple && couple.id === k.id ? raw(' selected') : ''}>${k.name} · ${k.edited_count} düzenlenmiş${k.fav_count ? ` · ${k.fav_count} seçim` : ''}</option>`)}</optgroup>` : ''}
-          ${couple && !couples.some((k) => k.id === couple.id) ? h`<option value="${couple.id}" selected>${couple.name}</option>` : ''}
-        </select>
-      </label>
-      <div class="dz-set" data-set hidden>
-        <button type="button" data-set-btn="secim">Albüm seçimi <span data-n="secim"></span></button>
-        <button type="button" data-set-btn="duzenli">Tüm düzenlenmiş <span data-n="duzenli"></span></button>
+    <div class="dz-album">
+      <div><span class="dz-album__name" data-pname>${couple ? couple.name : project.name}</span>${project ? h`<span class="dz-album__tag">Bağımsız</span>` : couple.ref_no ? h`<span class="dz-album__tag">${couple.ref_no}</span>` : ''}</div>
+      <div class="dz-album__act">
+        <div class="dz-set" data-set hidden>
+          <button type="button" data-set-btn="secim">Albüm seçimi <span data-n="secim"></span></button>
+          <button type="button" data-set-btn="duzenli">Tüm düzenlenmiş <span data-n="duzenli"></span></button>
+        </div>
+        ${project ? h`<label class="btn btn--outline btn--sm dz-files">${icon('upload')}Fotoğraf ekle<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-files></label>
+        <button type="button" class="btn btn--text btn--sm" data-rename>Adı değiştir</button>
+        <form method="post" action="${base}/sil" data-del><input type="hidden" name="csrf" value="${csrf}"><button type="submit" class="btn btn--text btn--sm">Projeyi sil</button></form>` : ''}
+        <a class="btn btn--outline btn--sm" href="/admin/album">${icon('left')}Albümler</a>
       </div>
-      ${couple ? '' : h`<label class="btn btn--outline btn--sm dz-files">${icon('upload')}Fotoğraf ekle<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-files></label>`}
     </div>
 
     <section class="dz-settings" id="dz-settings" hidden>
@@ -113,7 +112,7 @@ function designerPage(c, { couples = [], selected: couple = null, csrf, demoAdmi
       </div>
     </div>
   </div>`;
-  return panelLayout(c, { title: couple ? `Albüm · ${couple.name}` : 'Albüm', csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=21'] });
+  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=22'] });
 }
 
 module.exports = { designerPage };
