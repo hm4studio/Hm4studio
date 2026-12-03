@@ -1305,22 +1305,77 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   const filled = () => S.pages.map((l, i) => (l.length ? i : -1)).filter((i) => i >= 0);
+  const folderName = () => `${S.couple.refNo ? `${S.couple.refNo} ` : ''}${S.couple.name || 'Albüm'} - Albüm yaprakları`.replace(/[\\/:*?"<>|]+/g, '-');
+  // Kayıt yolu: bilgisayarda (Chrome/Edge) klasör seçtirip içine çiftin adıyla klasör açılır;
+  // iPad/iPhone'da yapraklar hazırlanır, sonra "Dosyalara Kaydet" ile istenen klasöre topluca kaydedilir.
+  // (iPad Safari art arda indirmeye izin vermiyor; ilkinden sonra sayfa sıfırlanıyordu.)
+  const canShareFiles = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'])], 'x.jpg', { type: 'image/jpeg' })] })); } catch { return false; } };
+  let pendingFiles = null;
+  function shareBtn() {
+    let b = document.querySelector('[data-save-share]');
+    if (!b) {
+      b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn btn--primary'; b.dataset.saveShare = '';
+      b.addEventListener('click', shareSaved);
+      $('.dz-foot__act').prepend(b);
+    }
+    return b;
+  }
+  async function shareSaved() {
+    if (!pendingFiles) return;
+    try {
+      await navigator.share({ files: pendingFiles, title: folderName() });
+      status(`${pendingFiles.length} yaprak paylaşım menüsüne verildi. "Dosyalara Kaydet" ile klasörü seçtiyseniz kayıt tamam.`);
+      pendingFiles = null; shareBtn().remove();
+    } catch (e) {
+      if (e && e.name === 'AbortError') { status('Kaydetme iptal edildi. Yapraklar hazır; "Klasöre kaydet" ile yeniden deneyebilirsiniz.'); return; }
+      status('Paylaşım menüsü açılamadı. Yaprak sayısı çoksa tek tek "Bu yaprağı kaydet" ile deneyin.');
+    }
+  }
   async function exportLeaves(which) {
     const list = which === 'one' ? [S.sheet] : filled();
     if (!list.length || !(S.pages[list[0]] || []).length) { status('Bu yaprak boş.'); return; }
     const k = printScale(), dpi = Math.round(k * 25.4);
+    // Hedef: klasör (bilgisayar), paylaşım/Dosyalar (iPad), yoksa klasik indirme
+    let dir = null, mode = 'download';
+    if (window.showDirectoryPicker) {
+      try {
+        const root = await window.showDirectoryPicker({ id: 'hm4-album', mode: 'readwrite', startIn: 'documents' });
+        dir = list.length > 1 ? await root.getDirectoryHandle(folderName(), { create: true }) : root;
+        mode = 'folder';
+      } catch (e) {
+        if (e && e.name === 'AbortError') { status('Klasör seçilmedi.'); return; }
+      }
+    } else if (canShareFiles()) mode = 'share';
+    if (pendingFiles) { pendingFiles = null; const ob = document.querySelector('[data-save-share]'); if (ob) ob.remove(); }
     busy(true);
+    const files = [];
     try {
       for (let n = 0; n < list.length; n++) {
         status(`Hazırlanıyor: ${n + 1} / ${list.length} yaprak (${dpi} DPI)…`);
         const cv = await renderLeaf(list[n], k, true);
-        download(await printJpeg(await toBlob(cv, 1), dpi), leafName(list[n]));
+        const blob = await printJpeg(await toBlob(cv, touchDevice ? 0.95 : 1), dpi);
         cv.width = cv.height = 0;
-        await new Promise((r) => setTimeout(r, 400));
+        const name = leafName(list[n]);
+        if (mode === 'folder') {
+          const fh = await dir.getFileHandle(name, { create: true });
+          const w = await fh.createWritable(); await w.write(blob); await w.close();
+        } else if (mode === 'share') files.push(new File([blob], name, { type: 'image/jpeg' }));
+        else { download(blob, name); await new Promise((r) => setTimeout(r, 400)); }
+        await new Promise((r) => setTimeout(r, 50));
       }
       const c2 = cfg();
-      status(`${list.length} yaprak indirildi · ${((2 * c2.pw + 2 * c2.cut) / 10).toFixed(1)} × ${((c2.ph + 2 * c2.cut) / 10).toFixed(1)} cm (her kenarda ${c2.cut} mm taşma payı) · ${dpi} DPI${dpi < parseInt(byId('dpi').value, 10) ? ' (iPad bellek sınırı nedeniyle düşürüldü; tam çözünürlük için bilgisayardan indirin)' : ''}.`);
-    } catch { status('Bir fotoğraf yüklenemedi; bağlantıyı kontrol edip yeniden deneyin.'); }
+      const info = `${((2 * c2.pw + 2 * c2.cut) / 10).toFixed(1)} × ${((c2.ph + 2 * c2.cut) / 10).toFixed(1)} cm (her kenarda ${c2.cut} mm taşma payı) · ${dpi} DPI${dpi < parseInt(byId('dpi').value, 10) ? ' (iPad bellek sınırı nedeniyle düşürüldü; tam çözünürlük için bilgisayardan kaydedin)' : ''}`;
+      if (mode === 'share') {
+        pendingFiles = files;
+        const b = shareBtn();
+        b.innerHTML = `Klasöre kaydet (${files.length} yaprak)`;
+        status(`${files.length} yaprak hazır · ${info}. "Klasöre kaydet"e dokunun, menüden "Dosyalara Kaydet"i seçip klasörü belirleyin.`);
+      } else if (mode === 'folder') status(`${list.length} yaprak ${list.length > 1 ? `"${folderName()}" klasörüne` : 'seçilen klasöre'} kaydedildi · ${info}.`);
+      else status(`${list.length} yaprak indirildi · ${info}.`);
+    } catch (e) {
+      status(mode === 'folder' && e && e.name !== 'TypeError' ? 'Klasöre yazılamadı; başka bir klasör seçip yeniden deneyin.' : 'Bir fotoğraf yüklenemedi; bağlantıyı kontrol edip yeniden deneyin.');
+    }
     busy(false);
   }
   // Yalnızca değişen yapraklar gider; dokunulmayanların onayı korunur. Fazla kalan eski yapraklar silinir.

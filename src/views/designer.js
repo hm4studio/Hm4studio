@@ -107,13 +107,13 @@ function designerPage(c, { couples = [], selected: couple = null, csrf, demoAdmi
     <div class="dz-foot">
       <p class="muted" data-status>Yükleniyor…</p>
       <div class="dz-foot__act">
-        <button type="button" class="btn btn--outline" data-export="one">${icon('download')}Bu yaprağı indir</button>
-        <button type="button" class="btn btn--outline" data-export="all">${icon('download')}Tümünü indir</button>
+        <button type="button" class="btn btn--outline" data-export="one">${icon('download')}Bu yaprağı kaydet</button>
+        <button type="button" class="btn btn--outline" data-export="all">${icon('download')}Tümünü klasöre kaydet</button>
         ${couple ? h`<button type="button" class="btn btn--primary" data-send>${icon('send')}Çiftin albüm onayına aktar</button>` : ''}
       </div>
     </div>
   </div>`;
-  return panelLayout(c, { title: couple ? `Albüm · ${couple.name}` : 'Albüm', csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=20'] });
+  return panelLayout(c, { title: couple ? `Albüm · ${couple.name}` : 'Albüm', csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=21'] });
 }
 
 module.exports = { designerPage };
