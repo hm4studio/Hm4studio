@@ -64,8 +64,24 @@ function editPage(c, { item: m, known, csrf, flash: f, demoAdmin }) {
     ${f ? flash(f.message, f.type) : ''}
     <div class="kt-edit__grid">
       <div>
-        <figure class="kt-edit__img">${m.foto ? h`<img src="${m.foto}" alt="${m.ad}" width="800" height="800">` : h`<span class="kt-noimg">${icon('image')}Fotoğraf yok</span>`}</figure>
-        <label class="btn btn--ghost kt-upbtn">${icon('upload')}${m.foto ? 'Fotoğrafı değiştir' : 'Fotoğraf yükle'}<input type="file" accept="image/*" data-kt-up="foto" hidden></label>
+        <section class="kt-gal" id="galeri" data-kt-gal>
+          <p class="kt-form__label">Galeri <span class="muted">· ${m.galeri.length} fotoğraf</span></p>
+          <p class="muted kt-hint">Çift modeli bu fotoğraflarla, kaydırarak görür. İlki katalogda kapak olur. Oklarla sıralayın; ad (ör. İç sayfalar, Kutu) ve renk verebilirsiniz. Renk verilen fotoğraf, çift o rengi seçince öne gelir.</p>
+          <div class="kt-gal__grid">
+            ${m.galeri.map((g, i) => h`<div class="kt-gi" data-url="${g.url}">
+              <div class="kt-gi__img"><img src="${g.url}" alt="" loading="lazy" decoding="async">${i === 0 ? h`<span class="kt-gi__cover">Katalog kapağı</span>` : ''}
+                <button type="button" class="kt-gi__x" data-g="sil" aria-label="Fotoğrafı sil" title="Sil">${icon('trash')}</button></div>
+              <div class="kt-gi__row">
+                <button type="button" class="kt-gi__mv" data-g="sol" aria-label="Öne al"${i === 0 ? raw(' disabled') : ''}>‹</button>
+                <input class="input kt-gi__ad" type="text" maxlength="30" value="${g.ad}" placeholder="Ad (ör. Kutu)" data-g="ad" aria-label="Fotoğraf adı">
+                <button type="button" class="kt-gi__mv" data-g="sag" aria-label="Arkaya al"${i === m.galeri.length - 1 ? raw(' disabled') : ''}>›</button>
+              </div>
+              ${m.renkler.length ? h`<select class="input kt-gi__renk" data-g="renk" aria-label="Bağlı renk"><option value="">Renk yok</option>${m.renkler.map((r) => h`<option value="${r.ad}"${g.renk === r.ad ? raw(' selected') : ''}>${r.ad}</option>`)}</select>` : ''}
+            </div>`)}
+            ${m.galeri.length < require('../katalog').MAX_GALERI ? h`<label class="kt-gal__add">${icon('plus')}<span>Fotoğraf ekle</span><small>birden çok seçebilirsiniz</small><input type="file" accept="image/*" multiple data-kt-gal-up hidden></label>` : ''}
+          </div>
+          <p class="muted kt-hint" data-kt-gal-msg hidden></p>
+        </section>
       </div>
       <div>
         <form class="kt-form" id="kt-main" method="post" action="/admin/albumler/${m.no}">
@@ -119,7 +135,7 @@ function editPage(c, { item: m, known, csrf, flash: f, demoAdmin }) {
       </div>
     </div>
   </div>`;
-  return layout(c, m.ad, csrf, demoAdmin, body, ['/js/katalog.js?v=2']);
+  return layout(c, m.ad, csrf, demoAdmin, body, ['/js/katalog.js?v=3']);
 }
 
 // ───────── Çift tarafı ─────────
@@ -152,13 +168,13 @@ function coupleList(c, o) {
       ${fams.map((x) => h`<a class="kt-chip${malzeme === x ? ' is-on' : ''}" href="/panel/albumum?${qs({ m: x })}">${x}</a>`)}
     </nav>
     <div class="ak-grid">${shown.map((m) => h`<article class="ak-card${choice && choice.no === m.no ? ' is-chosen' : ''}" data-ak-no="${m.no}">
-      <a href="/panel/albumum/${m.no}"><img src="${m.foto}" alt="${m.ad}" loading="lazy" decoding="async" width="400" height="400"></a>
+      <a href="/panel/albumum/${m.no}"><img src="${m.foto}" alt="${m.ad}" loading="lazy" decoding="async" width="400" height="400">${m.galeri.length > 1 ? h`<span class="ak-card__n">${icon('image')}${m.galeri.length} fotoğraf</span>` : ''}</a>
       <button class="ak-heart" type="button" data-ak-heart="${m.no}" aria-label="${m.ad} favorilere ekle" aria-pressed="false">${icon('heart')}</button>
       <a class="ak-card__body" href="/panel/albumum/${m.no}"><b>${m.ad}</b><span>${m.renkler.slice(0, 6).map((r) => h`<img src="${r.doku}" alt="" width="16" height="16" loading="lazy">`)}${m.renkler.length > 6 ? h`<small>+${m.renkler.length - 6}</small>` : ''}</span></a>
     </article>`)}</div>
     <p class="muted ak-empty" data-ak-empty hidden>Henüz favori yok.</p>`}
   </div>`;
-  return shell(c, o, body, ['/js/albumum.js?v=7']);
+  return shell(c, o, body, ['/js/albumum.js?v=8']);
 }
 
 function coupleDetail(c, o) {
@@ -168,7 +184,17 @@ function coupleDetail(c, o) {
   const body = h`<div class="ak ak-detail">
     <p class="ed__kicker"><a href="/panel/albumum">Katalog</a></p>
     <div class="ak-detail__grid">
-      <figure class="ak-detail__img"><img src="${m.foto}" alt="${m.ad}" width="800" height="800"></figure>
+      <div class="ak-gal" data-ak-gal>
+        <div class="ak-gal__main">
+          <div class="ak-gal__track" data-ak-track>${m.galeri.map((g, i) => h`<figure class="ak-gal__slide" data-renk="${g.renk || ''}" data-cap="${g.ad || ''}"><img src="${g.url}" alt="${g.ad ? `${m.ad} · ${g.ad}` : m.ad}" width="800" height="800"${i ? raw(' loading="lazy"') : ''} decoding="async"></figure>`)}</div>
+          ${m.galeri.length > 1 ? h`<button type="button" class="ak-gal__nav ak-gal__nav--l" data-ak-go="-1" aria-label="Önceki fotoğraf">‹</button><button type="button" class="ak-gal__nav ak-gal__nav--r" data-ak-go="1" aria-label="Sonraki fotoğraf">›</button>` : ''}
+          <span class="ak-gal__cap" data-ak-cap hidden></span>
+          ${m.galeri.length > 1 ? h`<span class="ak-gal__cnt" data-ak-cnt>1 / ${m.galeri.length}</span>` : ''}
+          <button type="button" class="ak-gal__full" data-ak-full aria-label="Büyüt">⤢ Büyüt</button>
+        </div>
+        ${m.galeri.length > 1 ? h`<div class="ak-gal__th" role="tablist" aria-label="Fotoğraflar">${m.galeri.map((g, i) => h`<button type="button" class="ak-gal__t" data-ak-i="${i}" aria-label="${g.ad || `Fotoğraf ${i + 1}`}"${i === 0 ? raw(' aria-current="true"') : ''}><img src="${g.url}" alt="" loading="lazy" decoding="async"></button>`)}</div>
+        <div class="ak-gal__dots" aria-hidden="true">${m.galeri.map((g, i) => h`<i${i === 0 ? raw(' class="on"') : ''}></i>`)}</div>` : ''}
+      </div>
       <form class="ak-detail__form" method="get" action="/panel/albumum/${m.no}/onay" data-ak-form="${m.no}" data-ak-isim="${o.names}" data-ak-tarih="${o.date || ''}" data-ak-model="${m.ad}" data-ak-tasarim="${JSON.stringify(m.tasarim)}" data-ak-foto="${o.photo || ''}">
         <h1 class="page-title">${m.ad}</h1>
         <p class="muted">${m.malzeme.join(' · ')}</p>
@@ -187,7 +213,7 @@ function coupleDetail(c, o) {
       </form>
     </div>
   </div>`;
-  return shell(c, o, body, ['/js/albumum.js?v=7']);
+  return shell(c, o, body, ['/js/albumum.js?v=8']);
 }
 
 function coupleConfirm(c, o) {
@@ -207,6 +233,6 @@ function coupleConfirm(c, o) {
       <button class="btn btn--primary btn--block" type="submit">${icon('check')}Onayla ve gönder</button>
     </form>
   </div>`;
-  return shell(c, o, body, ['/js/albumum.js?v=7']);
+  return shell(c, o, body, ['/js/albumum.js?v=8']);
 }
 module.exports = { listPage, editPage, coupleList, coupleDetail, coupleConfirm };

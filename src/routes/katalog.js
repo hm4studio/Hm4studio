@@ -102,10 +102,22 @@ function register(router) {
     if (!b.buf) throw new HttpError(400, 'Görsel okunamadı.');
     try {
       if (b.tur === 'foto') { if (!katalog.setPhoto(params.no, b.buf)) throw new HttpError(404, 'Model bulunamadı'); }
+      else if (b.tur === 'galeri') { const r = katalog.addGallery(params.no, b.buf); if (r.error) throw new HttpError(400, r.error); return json(res, { ok: true, url: r.url }); }
       else if (b.tur === 'renk') { const r = katalog.addColor(params.no, { ad: b.ad, hex: b.hex, buf: b.buf }); if (r.error) throw new HttpError(400, r.error); }
       else throw new HttpError(400, 'Bilinmeyen tür');
     } catch (err) { if (err instanceof HttpError) throw err; throw new HttpError(400, err.message); }
     setFlash(req, { message: b.tur === 'foto' ? 'Fotoğraf güncellendi.' : 'Renk eklendi.', type: 'success' });
+    json(res, { ok: true });
+  });
+
+  // Galeri düzenleme: sil, sırala, ad/renk ver (JSON)
+  router.post('/admin/albumler/:no/galeri', async (req, res, { params }) => {
+    if (req.session?.kind !== 'admin') throw new HttpError(401, 'Oturum gerekli');
+    checkCsrf(req);
+    let b;
+    try { b = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8')); } catch { throw new HttpError(400, 'Geçersiz istek.'); }
+    const m = katalog.editGallery(params.no, b || {});
+    if (!m) throw new HttpError(400, 'Galeri güncellenemedi; sayfayı yenileyip tekrar deneyin.');
     json(res, { ok: true });
   });
 

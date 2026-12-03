@@ -248,3 +248,73 @@
   for (const r of form.querySelectorAll('input[type=radio]')) r.addEventListener('change', prepare);
   prepare();
 })();
+
+// Model galerisi: kaydırma (parmakla), oklar, küçük resimler, tam ekran; renk seçilince o renge bağlı fotoğrafa geçer
+(() => {
+  const gal = document.querySelector('[data-ak-gal]');
+  if (!gal) return;
+  const track = gal.querySelector('[data-ak-track]');
+  const slides = [...track.children];
+  const n = slides.length;
+  const thumbs = [...gal.querySelectorAll('[data-ak-i]')];
+  const dots = [...gal.querySelectorAll('.ak-gal__dots i')];
+  const cnt = gal.querySelector('[data-ak-cnt]');
+  const cap = gal.querySelector('[data-ak-cap]');
+  let cur = 0;
+  function show(i, smooth = true) {
+    cur = (i + n) % n;
+    track.scrollTo({ left: cur * track.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
+    mark();
+  }
+  function mark() {
+    thumbs.forEach((t, k) => { if (k === cur) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current'); });
+    dots.forEach((d, k) => d.classList.toggle('on', k === cur));
+    if (cnt) cnt.textContent = `${cur + 1} / ${n}`;
+    const c = slides[cur].dataset.cap;
+    cap.hidden = !c; cap.textContent = c || '';
+  }
+  // Parmakla kaydırınca hangi fotoğrafta olduğumuzu izle
+  let t = 0;
+  track.addEventListener('scroll', () => {
+    clearTimeout(t);
+    t = setTimeout(() => { const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (i !== cur) { cur = i; mark(); } }, 60);
+  }, { passive: true });
+  gal.querySelectorAll('[data-ak-go]').forEach((b) => b.addEventListener('click', () => show(cur + Number(b.dataset.akGo))));
+  thumbs.forEach((b) => b.addEventListener('click', () => show(Number(b.dataset.akI))));
+  window.addEventListener('resize', () => show(cur, false));
+  gal.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') show(cur - 1); if (e.key === 'ArrowRight') show(cur + 1); });
+
+  // Renk seçilince o renge bağlı ilk fotoğraf
+  for (const r of document.querySelectorAll('.ak-sw input')) {
+    r.addEventListener('change', () => { const i = slides.findIndex((s) => s.dataset.renk === r.value); if (i >= 0) show(i); });
+  }
+  const checked = document.querySelector('.ak-sw input:checked');
+  if (checked) { const i = slides.findIndex((s) => s.dataset.renk === checked.value); if (i > 0) requestAnimationFrame(() => show(i, false)); }
+  mark();
+
+  // Tam ekran görünüm
+  const fullBtn = gal.querySelector('[data-ak-full]');
+  fullBtn.addEventListener('click', () => {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'ak-lb';
+    const img = document.createElement('img');
+    const close = document.createElement('button'); close.type = 'button'; close.className = 'ak-lb__x'; close.setAttribute('aria-label', 'Kapat'); close.textContent = '✕';
+    const prev = document.createElement('button'); prev.type = 'button'; prev.className = 'ak-lb__nav ak-lb__nav--l'; prev.setAttribute('aria-label', 'Önceki'); prev.textContent = '‹';
+    const next = document.createElement('button'); next.type = 'button'; next.className = 'ak-lb__nav ak-lb__nav--r'; next.setAttribute('aria-label', 'Sonraki'); next.textContent = '›';
+    const lc = document.createElement('span'); lc.className = 'ak-lb__cnt';
+    const set = (i) => { cur = (i + n) % n; const s = slides[cur].querySelector('img'); img.src = s.currentSrc || s.src; img.alt = s.alt; lc.textContent = `${slides[cur].dataset.cap ? `${slides[cur].dataset.cap} · ` : ''}${cur + 1} / ${n}`; };
+    prev.addEventListener('click', () => set(cur - 1)); next.addEventListener('click', () => set(cur + 1));
+    close.addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') set(cur - 1); if (e.key === 'ArrowRight') set(cur + 1); });
+    let x0 = null;
+    dlg.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    dlg.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) set(cur + (dx < 0 ? 1 : -1)); x0 = null; });
+    dlg.append(img, close, lc);
+    if (n > 1) dlg.append(prev, next);
+    dlg.addEventListener('close', () => { dlg.remove(); show(cur, false); });
+    document.body.appendChild(dlg);
+    set(cur);
+    dlg.showModal();
+  });
+})();

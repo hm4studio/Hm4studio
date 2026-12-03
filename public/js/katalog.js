@@ -22,7 +22,7 @@
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
-        const max = square ? 512 : 1000;
+        const max = square ? 512 : (file.galeri ? 1600 : 1000);
         let sx = 0; let sy = 0; let sw = img.naturalWidth; let sh = img.naturalHeight;
         if (square) { const s = Math.min(sw, sh); sx = (sw - s) / 2; sy = (sh - s) / 2; sw = s; sh = s; }
         const k = Math.min(1, max / Math.max(sw, sh));
@@ -61,5 +61,59 @@
         window.alert(err.message || 'Yüklenemedi.');
       } finally { btn?.classList.remove('is-busy'); inp.value = ''; }
     });
+  }
+  // Galeri: çoklu yükleme, sil, sırala (oklar), ad ve renk
+  const gal = root.querySelector('[data-kt-gal]');
+  if (gal) {
+    const msg = gal.querySelector('[data-kt-gal-msg]');
+    const say = (t) => { msg.textContent = t; msg.hidden = !t; };
+    const post = async (body) => {
+      const r = await fetch(`/admin/albumler/${no}/galeri`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(body) });
+      if (!r.ok) { const t = await r.text(); throw new Error((/<p[^>]*>([^<]+)/.exec(t) || [])[1] || 'Kaydedilemedi.'); }
+    };
+    const up = gal.querySelector('[data-kt-gal-up]');
+    if (up) up.addEventListener('change', async () => {
+      const files = [...(up.files || [])];
+      if (!files.length) return;
+      const lbl = up.closest('label'); lbl.classList.add('is-busy');
+      let ok = 0; const bad = [];
+      for (let i = 0; i < files.length; i++) {
+        say(`Yükleniyor: ${i + 1} / ${files.length}…`);
+        try {
+          files[i].galeri = true;
+          const { image } = await shrink(files[i], false);
+          const r = await fetch(`/admin/albumler/${no}/gorsel`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ tur: 'galeri', image }) });
+          if (!r.ok) { const t = await r.text(); throw new Error((/<p[^>]*>([^<]+)/.exec(t) || [])[1] || 'Yüklenemedi.'); }
+          ok++;
+        } catch (err) { bad.push(`${files[i].name}: ${err.message}`); if (/en fazla/.test(err.message)) break; }
+      }
+      up.value = '';
+      if (bad.length) { lbl.classList.remove('is-busy'); say(`${ok} fotoğraf eklendi. Eklenemeyen: ${bad.join(' · ')}`); if (ok) setTimeout(() => location.reload(), 2500); return; }
+      location.hash = 'galeri'; location.reload();
+    });
+    const urls = () => [...gal.querySelectorAll('.kt-gi')].map((x) => x.dataset.url);
+    gal.addEventListener('click', async (e) => {
+      const b = e.target.closest('button[data-g]');
+      if (!b) return;
+      const it = b.closest('.kt-gi'); const url = it.dataset.url;
+      try {
+        if (b.dataset.g === 'sil') {
+          if (!window.confirm('Bu fotoğraf galeriden silinsin mi?')) return;
+          it.classList.add('is-busy'); await post({ islem: 'sil', url }); location.reload(); return;
+        }
+        const list = urls(); const i = list.indexOf(url); const j = i + (b.dataset.g === 'sol' ? -1 : 1);
+        if (j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        it.classList.add('is-busy'); await post({ islem: 'sira', urls: list }); location.reload();
+      } catch (err) { it.classList.remove('is-busy'); say(err.message); }
+    });
+    const saveMeta = async (it) => {
+      try {
+        await post({ islem: 'bilgi', url: it.dataset.url, ad: it.querySelector('[data-g="ad"]').value, renk: it.querySelector('[data-g="renk"]')?.value || '' });
+        say('Kaydedildi.'); setTimeout(() => say(''), 1500);
+      } catch (err) { say(err.message); }
+    };
+    gal.addEventListener('change', (e) => { const f = e.target.closest('[data-g="ad"], [data-g="renk"]'); if (f) saveMeta(f.closest('.kt-gi')); });
+    gal.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-g="ad"]')) { e.preventDefault(); e.target.blur(); } });
   }
 })();

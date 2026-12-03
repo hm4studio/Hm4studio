@@ -76,11 +76,18 @@ const HAZIR = {
   tam: [{ t: 'foto', r: [0, 0, 1, 1] }, YAZI([0.5, 0.86], 0.8)],
 };
 const tasarim = (m) => (m.kapak === 'ozel' && TASARIM[m.no]) || HAZIR[m.kapak] || HAZIR.duz;
-const view = (m) => ({ ...m, tasarim: tasarim(m), ozelVar: Boolean(TASARIM[m.no]), ebatlar: m.ebatlar.map((e) => ({ ...e, ad: kapali(e.kod) })) });
+// Galeri: modelin fotoğrafları (kapak, iç sayfa, kutu…); ilki katalogda kapaktır. Eski kayıtlarda tek fotoğraf (foto) vardı.
+const galeriOf = (m) => (Array.isArray(m.galeri) && m.galeri.length ? m.galeri : m.foto ? [{ url: m.foto, ad: '', renk: '' }] : []);
+const view = (m) => ({ ...m, galeri: galeriOf(m), foto: (galeriOf(m)[0] || {}).url || '', tasarim: tasarim(m), ozelVar: Boolean(TASARIM[m.no]), ebatlar: m.ebatlar.map((e) => ({ ...e, ad: kapali(e.kod) })) });
 const list = () => all().map(view);
 const get = (no) => { const m = all().find((x) => x.no === Number(no)); return m ? view(m) : null; };
 /** Çiftlerin gördüğü: aktif modeller, yalnızca aktif renk ve ebatlarıyla */
-const forCouples = () => list().filter((m) => m.aktif).map((m) => ({ ...m, renkler: m.renkler.filter((r) => r.aktif), ebatlar: m.ebatlar.filter((e) => e.aktif) })).filter((m) => m.renkler.length && m.ebatlar.length);
+const forCouples = () => list().filter((m) => m.aktif).map((m) => {
+  const renkler = m.renkler.filter((r) => r.aktif);
+  // Kapalı renge bağlı galeri fotoğrafı çifte gösterilmez
+  const galeri = m.galeri.filter((g, i) => i === 0 || !g.renk || renkler.some((r) => r.ad === g.renk));
+  return { ...m, renkler, galeri, ebatlar: m.ebatlar.filter((e) => e.aktif) };
+}).filter((m) => m.renkler.length && m.ebatlar.length && m.galeri.length);
 const malzemeler = () => [...new Set(all().flatMap((m) => m.malzeme))];
 
 // Rengin adından malzeme grubu: "Kadife Gül Kurusu" → Kadife, "Vip Kadife Krem" → Vip Kadife
@@ -127,7 +134,7 @@ function remove(no) {
   const lst = all();
   const m = lst.find((x) => x.no === Number(no));
   if (!m) return false;
-  for (const u of [m.foto, ...m.renkler.map((r) => r.doku)]) dropImage(u, lst.filter((x) => x !== m));
+  for (const u of [m.foto, ...galeriOf(m).map((g) => g.url), ...m.renkler.map((r) => r.doku)]) dropImage(u, lst.filter((x) => x !== m));
   store(lst.filter((x) => x !== m));
   return true;
 }
@@ -160,15 +167,45 @@ function saveImage(buf) {
 }
 function dropImage(url, others) {
   if (!String(url).startsWith('/media/site/')) return;
-  const used = others.some((m) => m.foto === url || m.renkler.some((r) => r.doku === url));
+  const used = others.some((m) => m.foto === url || galeriOf(m).some((g) => g.url === url) || m.renkler.some((r) => r.doku === url));
   if (!used) media.removeSiteImage(url);
 }
 function setPhoto(no, buf) {
   const url = saveImage(buf);
   let old = '';
-  const m = update(no, (x) => { old = x.foto; x.foto = url; });
+  const m = update(no, (x) => { const g = galeriOf(x).map((y) => ({ ...y })); old = g[0] ? g[0].url : ''; if (g[0]) g[0].url = url; else g.push({ url, ad: '', renk: '' }); x.galeri = g; x.foto = url; });
   if (!m) { media.removeSiteImage(url); return null; }
   if (old) dropImage(old, all());
+  return m;
+}
+const MAX_GALERI = 12;
+function addGallery(no, buf) {
+  const cur = all().find((x) => x.no === Number(no));
+  if (!cur) return { error: 'Model bulunamadı.' };
+  if (galeriOf(cur).length >= MAX_GALERI) return { error: `Bir modele en fazla ${MAX_GALERI} fotoğraf eklenebilir.` };
+  const url = saveImage(buf);
+  update(no, (x) => { x.galeri = [...galeriOf(x), { url, ad: '', renk: '' }]; x.foto = x.galeri[0].url; });
+  return { ok: true, url };
+}
+// islem: sil (url) · sira (urls: yeni sıra) · bilgi (url, ad, renk)
+function editGallery(no, b) {
+  let gone = '';
+  const m = update(no, (x) => {
+    let g = galeriOf(x).map((y) => ({ ...y }));
+    if (b.islem === 'sil') { if (!g.some((y) => y.url === b.url)) return false; gone = b.url; g = g.filter((y) => y.url !== b.url); }
+    else if (b.islem === 'sira') {
+      const urls = Array.isArray(b.urls) ? b.urls.map(String) : [];
+      if (urls.length !== g.length || !g.every((y) => urls.includes(y.url))) return false;
+      g = urls.map((u) => g.find((y) => y.url === u));
+    } else if (b.islem === 'bilgi') {
+      const it = g.find((y) => y.url === b.url);
+      if (!it) return false;
+      it.ad = clean(b.ad, 30);
+      it.renk = x.renkler.some((r) => r.ad === b.renk) ? b.renk : '';
+    } else return false;
+    x.galeri = g; x.foto = g[0] ? g[0].url : '';
+  });
+  if (m && gone) dropImage(gone, all());
   return m;
 }
 function addColor(no, { ad, hex, buf }) {
@@ -192,4 +229,4 @@ const knownColors = () => {
   return [...map.values()].sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
 };
 
-module.exports = { KAPAKLAR, list, get, forCouples, save, setActive, create, remove, addSize, removeSize, addColor, removeColor, setPhoto, malzemeler, knownColors, kapali, kaynak: SEED.kaynak };
+module.exports = { KAPAKLAR, list, get, forCouples, save, setActive, create, remove, addSize, removeSize, addColor, removeColor, setPhoto, addGallery, editGallery, MAX_GALERI, malzemeler, knownColors, kapali, kaynak: SEED.kaynak };
