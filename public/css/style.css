@@ -4161,3 +4161,10 @@ body.is-touring .install { display: none !important; }
 .al-starter[hidden] { display: none; }
 .al-starter.is-on { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
 button.al-starter { background: #fff; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+/* Tasarımcı › stüdyo varsayılanı */
+.dz-def { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: #eef2f8; }
+.dz-def p { margin: 0; font-size: .86rem; }
+.dz-def__t { font-weight: 600; font-size: .95rem !important; margin-bottom: 2px !important; color: var(--navy); }
+.dz-def__st { font-size: .76rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; margin-left: 6px; background: #fff; color: var(--pencil); }
+.dz-def__st.is-ok { background: #e9f2ea; color: #2f5d3a; } .dz-def__st.is-diff { background: #fbf0de; color: #7a5410; }
+.dz-def__a { display: flex; gap: 8px; flex-wrap: wrap; }

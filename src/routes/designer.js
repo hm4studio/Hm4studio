@@ -154,6 +154,7 @@ function register(router) {
       albumPages: db.listAlbumPages(couple.id).map((p) => ({ id: p.id, name: p.original_name, status: p.status, note: p.note, version: p.version })),
       size: order ? String(order.boyut || '') : '',
       pagesHint: order ? String(order.sayfa || '') : '',
+      defaults: albumDefaults(),
     });
   });
 
@@ -170,6 +171,14 @@ function register(router) {
   });
   registerExtra(router, coupleOr404);
   registerProjects(router);
+  router.post('/admin/album/varsayilan', async (req, res) => {
+    if (req.session?.kind !== 'admin') throw new HttpError(401, 'Oturum gerekli');
+    checkCsrf(req);
+    const v = cleanDefaults(await readJson(req) || {});
+    if (Object.keys(v).length < 5) throw new HttpError(400, 'Ayarlar okunamadı.');
+    db.setSetting(DEF_KEY, JSON.stringify(v));
+    json(res, { ok: true, defaults: v });
+  });
 }
 
 // Tasarımcıdan aktarılmış ama artık karşılığı olmayan yaprakları sil ("Yaprak 07.jpg" gibi adlarla)
@@ -189,6 +198,19 @@ function registerExtra(router, coupleOr404) {
   });
 }
 
+
+// ── Stüdyo varsayılanı: yeni albümler bu tasarımcı ayarlarıyla başlar ──
+const DEF_KEY = 'album_designer_defaults';
+const DEF_NUM = { pw: [5, 100], ph: [5, 100], leaves: [1, 200], gapPx: [0, 400], cut: [0, 30], safe: [0, 60], foldM: [0, 60] };
+const DEF_SEL = { perPage: ['mix', '3', '4'], sortMode: ['time', 'name', 'color'], dpi: ['150', '200', '250', '300'] };
+function albumDefaults() { try { const v = JSON.parse(db.getSetting(DEF_KEY) || 'null'); return v && typeof v === 'object' ? v : null; } catch { return null; } }
+function cleanDefaults(b) {
+  const out = {};
+  for (const [k, [lo, hi]] of Object.entries(DEF_NUM)) { const n = Number(String(b[k] ?? '').replace(',', '.')); if (Number.isFinite(n) && n >= lo && n <= hi) out[k] = String(n); }
+  for (const [k, ok] of Object.entries(DEF_SEL)) if (ok.includes(String(b[k]))) out[k] = String(b[k]);
+  if (b.fullBleed !== undefined) out.fullBleed = Boolean(b.fullBleed);
+  return out;
+}
 
 // ── Albümler ekranı ──
 const parseDraft = (t) => { try { return t ? JSON.parse(t) : null; } catch { return null; } };
@@ -271,7 +293,7 @@ function registerProjects(router) {
       set: 'proje', favCount: 0, editedCount: 0,
       couple: { id: null, name: j.name, locked: false, refNo: '' },
       photos: db.listProjectPhotos(j.id).map((p) => photoJson(j, p)), pool: [],
-      draft: parseDraft(j.draft), albumPages: [], size: m ? `${m[1]}x${m[2]}` : '', pagesHint: '',
+      draft: parseDraft(j.draft), albumPages: [], size: m ? `${m[1]}x${m[2]}` : '', pagesHint: '', defaults: albumDefaults(),
     });
   });
 

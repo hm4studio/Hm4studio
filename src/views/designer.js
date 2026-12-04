@@ -66,6 +66,11 @@ function designerPage(c, { selected: couple = null, project = null, couples = []
       </div>
       <label class="check dz-bleed"><input type="checkbox" id="fullBleed" data-cfg><span>Kenara kadar doldur (taşma payıyla)</span></label>
       <p class="muted dz-note">Güvenli alan ve katlama payı varsayılandır; baskı firmasının önerisine göre değiştirin.</p>
+      <div class="dz-def">
+        <div><p class="dz-def__t">Stüdyo varsayılanı <span class="dz-def__st" data-def-state></span></p>
+          <p class="muted">Yeni açılan her albüm bu ayarlarla başlar. Ölçü ve yaprak sayısı, çiftin siparişinde yazıyorsa oradan gelir.</p></div>
+        <div class="dz-def__a"><button type="button" class="btn btn--primary btn--sm" data-def-save>Bu ayarları varsayılan yap</button><button type="button" class="btn btn--outline btn--sm" data-def-reset hidden>Varsayılana dön</button></div>
+      </div>
     </section>
 
     <section class="dz-tpl" aria-label="Şablonlar">
@@ -126,7 +131,7 @@ function designerPage(c, { selected: couple = null, project = null, couples = []
       </div>
     </div>
   </div>`;
-  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=23'] });
+  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=24'] });
 }
 
 module.exports = { designerPage };

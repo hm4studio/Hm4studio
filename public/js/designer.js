@@ -1600,8 +1600,21 @@
   // ── Olaylar ──
   $$('[data-cfg]').forEach((x) => x.addEventListener(x.tagName === 'SELECT' || x.type === 'checkbox' ? 'change' : 'input', async () => {
     if (x.id === 'sortMode') { if (x.value === 'color') await Promise.all(S.photos.map(ensureColor)); resort(); }
-    render(); scheduleSave();
+    render(); scheduleSave(); defState();
   }));
+  const defSave = $('[data-def-save]');
+  if (defSave) defSave.addEventListener('click', async () => {
+    defSave.disabled = true;
+    try {
+      const r = await fetch('/admin/album/varsayilan', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(snapshot().cfg) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Kaydedilemedi.');
+      S.defaults = d.defaults; defState(); status('Ayarlar stüdyo varsayılanı yapıldı. Yeni albümler bu ayarlarla açılacak.');
+    } catch (e) { status(e.message || 'Kaydedilemedi.'); }
+    defSave.disabled = false;
+  });
+  const defReset = $('[data-def-reset]');
+  if (defReset) defReset.addEventListener('click', () => { if (!S.defaults) return; setCfg(S.defaults, false); render(); scheduleSave(); defState(); status('Varsayılan ayarlar uygulandı (ölçü ve yaprak sayısı aynı kaldı).'); });
   $('[data-auto]').addEventListener('click', autoBuild);
   $('[data-toggle-settings]').addEventListener('click', (e) => {
     const box = byId('dz-settings'); box.hidden = !box.hidden;
@@ -1741,10 +1754,27 @@
     const used = new Set(S.pages.flat());
     S.out = sortPhotos(S.photos.filter((p) => !used.has(p.id))).map((p) => p.id);
   }
+  // Stüdyo varsayılanı (ölçü ve yaprak sayısı hariç karşılaştırılır; onlar çiftin siparişinden gelir)
+  const DEF_CMP = ['perPage', 'gapPx', 'cut', 'safe', 'foldM', 'sortMode', 'dpi', 'fullBleed'];
+  function setCfg(v, withSize) {
+    CFG_IDS.forEach((id) => { if (v[id] === undefined || (!withSize && ['pw', 'ph', 'leaves'].includes(id))) return; const x = byId(id); if (x.type === 'checkbox') x.checked = Boolean(v[id]); else x.value = v[id]; });
+    if (v.gapPx !== undefined) { const g = $('[data-gap]'); if (g) g.value = v.gapPx; }
+  }
+  function defState() {
+    const st = $('[data-def-state]'); const rb = $('[data-def-reset]');
+    if (!st) return;
+    if (!S.defaults) { st.textContent = 'henüz kaydedilmedi'; st.className = 'dz-def__st'; rb.hidden = true; return; }
+    const cur = snapshot().cfg;
+    const same = DEF_CMP.every((k) => S.defaults[k] === undefined || String(cur[k]) === String(S.defaults[k]));
+    st.textContent = same ? '✓ Bu albüm varsayılanla aynı' : 'Bu albümde farklı ayar var';
+    st.className = `dz-def__st ${same ? 'is-ok' : 'is-diff'}`;
+    rb.hidden = same;
+  }
   async function load(want, switching) {
     try {
       const r = await fetch(`${base}/tasarimci.json${want ? `?set=${want}` : ''}`, { credentials: 'same-origin' });
       const data = await r.json();
+      S.defaults = data.defaults || null;
       S.couple = data.couple; S.set = data.set; S.pool = data.pool || []; S.albumPages = data.albumPages || [];
       const d0 = data.draft && (data.draft.set || 'secim') === data.set && !switching ? data.draft : null;
       S.extra = d0 && Array.isArray(d0.extra) ? d0.extra.filter((id) => S.pool.some((p) => p.id === id)) : [];
@@ -1759,6 +1789,7 @@
       S.out = sortPhotos(S.photos).map((p) => p.id);
       if (!switching && d && d.cfg && (d.set || 'secim') === S.set) applyDraft(d);
       else if (!switching && !d) {
+        if (S.defaults) setCfg(S.defaults, true);
         const m = String(data.size || '').match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)/i);
         if (m) { byId('pw').value = m[1].replace(',', '.'); byId('ph').value = m[2].replace(',', '.'); }
         const pg = parseInt(data.pagesHint, 10);
@@ -1775,6 +1806,7 @@
       if (!S.photos.length) status(isProj ? 'Projeye fotoğraf ekleyerek başlayın (sağ üstte "Fotoğraf ekle").' : 'Bu çiftte gösterilecek fotoğraf yok.');
       else status(`${S.photos.length} fotoğraf${S.set === 'duzenli' ? ' (tüm düzenlenmişler)' : ''}.${withTime ? '' : ' Çekim saati bilgisi bulunamadı; dosya adına göre sıralanır.'}${S.pages.some((l) => l.length) ? '' : ' "Otomatik diz" ile başlayın.'}`);
       $('[data-save]').textContent = d && !switching ? 'Taslak açıldı' : '';
+      defState();
     } catch { status('Fotoğraflar alınamadı. Sayfayı yenileyin.'); }
   }
   const psBtn = $('[data-ps]');
