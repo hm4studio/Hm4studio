@@ -5,11 +5,13 @@ const db = require('../db');
 const wa = require('../whatsapp');
 const demo = require('../demo');
 const { getContent } = require('../content');
-const { html, redirect, readForm, HttpError } = require('../http');
+const { html, json, redirect, readForm, HttpError } = require('../http');
 const { requireAdmin, checkCsrf, setFlash, takeFlash } = require('./guards');
 const { formatDate } = require('../views/panel');
 const views = require('../views/admin');
-const { money } = require('../appointments');
+const { money, preWhen, payment, tl, flexLabel } = require('../appointments');
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const monthName = (d) => `${AYLAR[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
 const { today, addDays } = require('../jobs');
 
 const clean = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -22,7 +24,12 @@ function guessDate(text, t = today()) {
   const s = String(text || '').toLocaleLowerCase('tr-TR');
   let month = MONTHS.findIndex((m) => s.includes(m)) + 1;
   let day = 1;
-  if (month) {
+  // Rakamla: 5.7 · 05/07/2027 · 5-7-27 (gün.ay[.yıl])
+  const num = !month && /(?:^|[^\d])(\d{1,2})\s*[./-]\s*(\d{1,2})(?:\s*[./-]\s*(\d{2}|\d{4}))?(?!\d)/.exec(s);
+  if (num && Number(num[1]) >= 1 && Number(num[1]) <= 31 && Number(num[2]) >= 1 && Number(num[2]) <= 12) {
+    day = Number(num[1]); month = Number(num[2]);
+    if (num[3]) { const yy = num[3].length === 2 ? 2000 + Number(num[3]) : Number(num[3]); return `${yy}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`; }
+  } else if (month) {
     const d = /(\d{1,2})\s*(?:[-–—/]\s*\d{1,2}\s*)?[a-zçğıöşü]*\s*(?:ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)/.exec(s);
     if (d && Number(d[1]) >= 1 && Number(d[1]) <= 31) day = Number(d[1]);
   } else {
@@ -33,7 +40,7 @@ function guessDate(text, t = today()) {
   const y = /\b(20\d\d)\b/.exec(s);
   let year = y ? Number(y[1]) : Number(t.slice(0, 4));
   const iso = (yy) => `${yy}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  if (!y && iso(year) < t.slice(0, 7) + '-01') year += 1; // geçmiş ay → gelecek yıl
+  if (!y && iso(year) < (num ? t : `${t.slice(0, 7)}-01`)) year += 1; // geçmiş ay/gün → gelecek yıl
   return iso(year);
 }
 
@@ -64,6 +71,43 @@ function register(router) {
   router.get('/admin/on-randevu', (req, res) => {
     if (!requireAdmin(req, res)) return;
     html(res, views.prebookList(c(), { list: db.openPrebookings(), csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req), flash: takeFlash(req) }));
+  });
+
+  // Formdaki "Takvimde … görünecek" önizlemesi
+  router.get('/admin/on-randevu/tarih', (req, res, { query }) => {
+    if (!requireAdmin(req, res)) return;
+    const estText = clean(query.get('t'), 80);
+    const estDate = okDate(query.get('d')) || guessDate(estText);
+    const w = preWhen({ est_text: estText, est_date: estDate });
+    json(res, { date: estDate, exact: w.exact, month: w.month, label: estDate ? (w.exact ? formatDate(estDate) : monthName(estDate)) : '' });
+  });
+
+  // Takvimde isme dokununca açılan özet (kesin randevu: e=etkinlik, ön randevu: on=id)
+  router.get('/admin/takvim/ozet', (req, res, { query }) => {
+    if (!requireAdmin(req, res)) return;
+    const ph = (p) => (p ? { phone: p, phoneText: wa.displayPhone(p) } : {});
+    if (query.get('on')) {
+      const p = db.getPrebooking(Number(query.get('on')) || 0);
+      if (!p || p.couple_id) throw new HttpError(404, 'Ön randevu bulunamadı');
+      const w = preWhen(p);
+      return json(res, {
+        kind: 'on', id: p.id, name: p.name, type: p.event_type || 'Çekim',
+        when: w.exact ? formatDate(w.date) : w.month ? `${w.label} (gün belli değil)` : (p.est_text || 'Tarih belli değil'),
+        price: p.price ? tl(p.price) : '', deposit: p.deposit ? `${tl(p.deposit)} alındı` : 'Alınmadı', note: p.note || '', ...ph(p.phone),
+        date: w.exact ? w.date : '',
+      });
+    }
+    const e = db.getEvent(Number(query.get('e')) || 0);
+    if (!e) throw new HttpError(404, 'Randevu bulunamadı');
+    const k = db.getCoupleCard(e.couple_id);
+    const team = db.eventMemberIds(e.id).map((id) => (db.listTeam().find((m) => m.id === id) || {}).name).filter(Boolean);
+    const pay = payment(k);
+    json(res, {
+      kind: 'e', id: e.id, coupleId: k.id, name: k.name, type: e.event_type || 'Etkinlik', date: e.event_date,
+      when: `${e.event_date ? formatDate(e.event_date) : 'Tarih yok'}${e.start_time ? ` · ${e.start_time}` : ''}${e.flex ? ` · esnek (${flexLabel(e.flex)})` : ''}`,
+      place: [e.city, e.venue].filter(Boolean).join(' · '), pkg: e.package || '', team: team.join(', '),
+      pay: pay[0] === 'deposit' || pay[0] === 'unpaid' ? `${pay[1]} · kalan ${tl(pay[2])}` : pay[1], ...ph(k.phone),
+    });
   });
 
   router.get('/admin/on-randevu/yeni', (req, res) => {

@@ -118,7 +118,7 @@ function monthCalendar(monthEvents, ym, base = '/admin/takvim', pre = [], counts
         return h`<a class="cal__mo${x === ym ? ' is-on' : ''}${x === now ? ' is-now' : ''}" href="${base}?ay=${x}"${x === ym ? raw(' aria-current="true"') : ''}><span>${MONTHS[Number(x.slice(5)) - 1]}${yr ? h` <small>${x.slice(0, 4)}</small>` : ''}</span><em>${n.ev ? h`<b>${n.ev}</b>` : ''}${n.pre ? h`<b class="r">${n.pre}</b>` : ''}</em></a>`;
       })}</nav>`;
     })() : ''}
-    ${preMonth.length ? h`<p class="cal__pre">${icon('calendar')}<span><b>Bu ay ön randevu (gün belli değil, kesin değil):</b> ${preMonth.map(({ p, w }, i) => h`${i ? ', ' : ''}<a href="/admin/on-randevu/${p.id}">${p.name}</a> <span class="muted">(${w.label})</span>`)}</span></p>` : ''}
+    ${preMonth.length ? h`<p class="cal__pre">${icon('calendar')}<span><b>Bu ay ön randevu (gün belli değil, kesin değil):</b> ${preMonth.map(({ p, w }, i) => h`${i ? ', ' : ''}<a href="/admin/on-randevu/${p.id}" data-pv="on=${p.id}">${p.name}</a> <span class="muted">(${w.label})</span>`)}</span></p>` : ''}
     <div class="cal__grid" role="grid">
       ${DAYS.map((d) => h`<div class="cal__dow" role="columnheader">${d}</div>`)}
       ${cells.map((d) => {
@@ -131,9 +131,9 @@ function monthCalendar(monthEvents, ym, base = '/admin/takvim', pre = [], counts
         return h`<div class="cal__cell${iso === t ? ' is-today' : ''}${list.length > 1 ? ' is-busy' : ''}${pl.length ? ' has-pre' : ''}${top && top.kind !== 'onemli' ? ` hol--${top.kind}` : ''}${holidays.inRamazan(iso) ? ' is-ramazan' : ''}" role="gridcell">
           <a class="cal__day" href="/admin/randevu/yeni?tarih=${iso}" title="${shortDate(iso)} için randevu oluştur">${d}</a>
           ${hol.map((x) => h`<span class="cal__hol cal__hol--${x.kind}" title="${x.name}">${x.short}</span>`)}
-          ${list.map((e) => h`<a class="cal__ev" href="/admin/ciftler/${e.couple_id}" title="${e.couple_name} · ${e.event_type || 'Etkinlik'}${e.start_time ? ' · ' + e.start_time : ''}${e.flex ? ' · esnek tarih' : ''}">
+          ${list.map((e) => h`<a class="cal__ev" href="/admin/ciftler/${e.couple_id}" data-pv="e=${e.id}" title="${e.couple_name} · ${e.event_type || 'Etkinlik'}${e.start_time ? ' · ' + e.start_time : ''}${e.flex ? ' · esnek tarih' : ''}">
             <span class="cal__ev-time">${e.start_time || ''}${e.flex ? '~' : ''}</span><span class="cal__ev-name">${e.couple_name}</span></a>`)}
-          ${pl.map((p) => h`<a class="cal__ev cal__ev--pre" href="/admin/on-randevu/${p.id}" title="Ön randevu (kesin değil) · ${p.name} · ${p.event_type || 'çekim'}${p.est_text ? ' · ' + p.est_text : ''}"><span class="cal__ev-time">Ön</span><span class="cal__ev-name">${p.name}</span></a>`)}
+          ${pl.map((p) => h`<a class="cal__ev cal__ev--pre" href="/admin/on-randevu/${p.id}" data-pv="on=${p.id}" title="Ön randevu (kesin değil) · ${p.name} · ${p.event_type || 'çekim'}${p.est_text ? ' · ' + p.est_text : ''}"><span class="cal__ev-time">Ön</span><span class="cal__ev-name">${p.name}</span></a>`)}
         </div>`;
       })}
     </div>
@@ -1562,7 +1562,7 @@ function calendar(c, { couples, monthEvents = [], prebookings = [], monthCounts 
       <ul class="jobs">${done.map((r) => item(r, 'done'))}</ul>
     </section>` : ''}
   </div>`;
-  return panelLayout(c, { title: 'Takvim', csrf, nav: adminNav('calendar', csrf, demoAdmin), home: '/admin', tabs: adminTabs('calendar', demoAdmin), body });
+  return panelLayout(c, { title: 'Takvim', csrf, nav: adminNav('calendar', csrf, demoAdmin), home: '/admin', tabs: adminTabs('calendar', demoAdmin), body, scripts: ['/js/takvim.js?v=1'] });
 }
 
 function portfolioAdmin(c, { items, heroId, csrf, flash: f, demoAdmin, ig = { connected: false } }) {
@@ -2111,7 +2111,7 @@ function prebookList(c, { list, csrf, demoAdmin, flash: f }) {
     <a class="back-link" href="/admin">${icon('left')}Bugün</a>
     <div class="panel-title-row"><h1 class="page-title">Ön randevular</h1><a class="btn btn--primary btn--sm" href="/admin/on-randevu/yeni">${icon('plus')}Yeni ön randevu</a></div>
     ${flashBlock(f)}
-    <p class="muted">Tarihi henüz belli olmayan çekimler. Takvimde görünmez, teslim süresi saymaz. Tahmini tarihten 2 hafta önce size hatırlatma gelir; tarih belli olunca “Kesinleştir” ile randevuya çevirin.</p>
+    <p class="muted">Tarihi henüz kesinleşmemiş çekimler. Takvimde kırmızı “Ön” olarak görünür (gün belli değilse ayın üstünde), o günü dolu saymaz ve teslim süresi saymaz. Tahmini tarihten 2 hafta önce size hatırlatma gelir; tarih belli olunca “Kesinleştir” ile randevuya çevirin.</p>
     ${list.length ? prebookRows(list, today()) : h`<p class="sec-empty">Henüz ön randevu yok.</p>`}
   </div>`;
   return panelLayout(c, { title: 'Ön randevular', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body });
@@ -2131,9 +2131,10 @@ function prebookForm(c, { id, values: v = {}, action, title, errors = [], csrf, 
       </div>
       <div class="appt-row">
         <div class="field"><label for="pb-t">Çekim türü</label><select id="pb-t" name="eventType">${[...new Set([v.eventType, ...types].filter(Boolean))].map((x) => h`<option${x === v.eventType ? raw(' selected') : ''}>${x}</option>`)}</select></div>
-        <div class="field"><label for="pb-e">Tahmini tarih</label><input id="pb-e" name="estText" maxlength="80" placeholder="Ör. Nisan 2027, 10–25 Mayıs, Bahar" value="${v.estText || ''}"></div>
+        <div class="field"><label for="pb-e">Tahmini tarih</label><input id="pb-e" name="estText" maxlength="80" placeholder="Ör. 5 Temmuz, 5.7.2027, Nisan gibi, Bahar" value="${v.estText || ''}" data-pre-text>
+          <p class="pre-prev" data-pre-prev aria-live="polite" hidden></p></div>
       </div>
-      <div class="field"><label for="pb-d">En erken tarih <span class="muted">(isteğe bağlı, hatırlatma için)</span></label><input id="pb-d" name="estDate" type="date" value="${v.estDate || ''}">
+      <div class="field"><label for="pb-d">En erken tarih <span class="muted">(isteğe bağlı, hatırlatma için)</span></label><input id="pb-d" name="estDate" type="date" value="${v.estDate || ''}" data-pre-date>
         <p class="muted">Boş bırakırsanız tahmini tarihten anlaşılır (ör. “Nisan 2027” → 1 Nisan). 2 hafta önce hatırlatma gelir.</p></div>
       <div class="appt-row">
         <div class="field"><label for="pb-pr">Fiyat (₺) <span class="muted">(isteğe bağlı)</span></label><input id="pb-pr" name="price" inputmode="numeric" placeholder="0" value="${v.price || ''}" data-money></div>
@@ -2147,7 +2148,7 @@ function prebookForm(c, { id, values: v = {}, action, title, errors = [], csrf, 
       <form method="post" action="/admin/on-randevu/${id}/sil" class="inline-form" data-confirm="Bu ön randevu silinsin mi?">${csrfField(csrf)}<button class="btn btn--text btn--sm btn--danger-text" type="submit">${icon('trash')}Sil</button></form>
     </div>` : ''}
   </div>`;
-  return panelLayout(c, { title, csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/admin.js?v=9'] });
+  return panelLayout(c, { title, csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/admin.js?v=9', '/js/takvim.js?v=1'] });
 }
 
 // Sayfa başlıkları: her sayfanın Google'da görünen başlığı ve açıklaması, canlı önizlemeyle
