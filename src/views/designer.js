@@ -6,7 +6,9 @@ const admin = require('./admin');
 
 const num = (id, label, value, attrs = {}) => h`<div class="field"><label for="${id}">${label}</label><input id="${id}" type="number" inputmode="decimal" value="${value}" step="${attrs.step || 1}" min="${attrs.min ?? 0}" data-cfg></div>`;
 
-function designerPage(c, { selected: couple = null, project = null, csrf, demoAdmin }) {
+function designerPage(c, { selected: couple = null, project = null, couples = [], csrf, demoAdmin }) {
+  let choice = null;
+  try { choice = couple && couple.album_choice ? JSON.parse(couple.album_choice) : null; } catch { choice = null; }
   const base = couple ? `/admin/ciftler/${couple.id}` : project ? `/admin/projeler/${project.id}` : '';
   const body = h`
   <div class="container dz" data-designer data-base="${base}" data-kind="${project ? 'proje' : 'cift'}">
@@ -24,18 +26,30 @@ function designerPage(c, { selected: couple = null, project = null, csrf, demoAd
     </div>
 
     <div class="dz-album">
-      <div><span class="dz-album__name" data-pname>${couple ? couple.name : project.name}</span>${project ? h`<span class="dz-album__tag">Bağımsız</span>` : couple.ref_no ? h`<span class="dz-album__tag">${couple.ref_no}</span>` : ''}</div>
+      <div><span class="dz-album__name" data-pname>${couple ? couple.name : project.name}</span>${project ? h`<span class="dz-album__tag">Bağımsız</span>` : couple.ref_no ? h`<span class="dz-album__tag">${couple.ref_no}</span>` : ''}
+        ${couple ? h`<div class="dz-album__choice">${choice && choice.model ? h`${icon('book')}<span>Çiftin seçimi: <b>${[choice.model, choice.renk, choice.boy].filter(Boolean).join(' · ')}</b>${choice.isim ? ` · kapak: ${choice.isim}${choice.tarih ? ` ${choice.tarih}` : ''}` : ''}</span><a href="/admin/album/onizle?cift=${couple.id}">${icon('camera')}Masamda gör</a>` : h`<span class="muted">Çift henüz katalogdan model seçmedi.</span>`}</div>` : ''}</div>
       <div class="dz-album__act">
         <div class="dz-set" data-set hidden>
           <button type="button" data-set-btn="secim">Albüm seçimi <span data-n="secim"></span></button>
           <button type="button" data-set-btn="duzenli">Tüm düzenlenmiş <span data-n="duzenli"></span></button>
         </div>
         ${project ? h`<label class="btn btn--outline btn--sm dz-files">${icon('upload')}Fotoğraf ekle<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-files></label>
+        <button type="button" class="btn btn--outline btn--sm" data-link>Bir çifte bağla</button>
         <button type="button" class="btn btn--text btn--sm" data-rename>Adı değiştir</button>
         <form method="post" action="${base}/sil" data-del><input type="hidden" name="csrf" value="${csrf}"><button type="submit" class="btn btn--text btn--sm">Projeyi sil</button></form>` : ''}
         <a class="btn btn--outline btn--sm" href="/admin/album">${icon('left')}Albümler</a>
       </div>
     </div>
+
+    ${project ? h`<dialog class="al-dlg dz-link" data-link-dlg aria-labelledby="dz-link-t"><div class="al-dlg__in">
+      <h2 id="dz-link-t">Bir çifte bağla</h2>
+      <p class="muted">Albüm, seçtiğiniz çiftin albümüne taşınır. Projedeki fotoğraflar çiftin yüklü fotoğraflarıyla dosya adından eşleştirilir (ör. DSC04412). Hepsi eşleşirse proje listeden kalkar; eşleşmeyen olursa proje yerinde kalır.</p>
+      <label class="al-lbl" for="dz-link-q">Çift</label>
+      <input id="dz-link-q" class="al-in" type="search" placeholder="Çift adı ya da referans no" data-link-q autocomplete="off">
+      <div class="al-starters dz-link__list" data-link-list>${couples.map((k) => h`<button type="button" class="al-starter" data-cid="${k.id}" data-q="${`${k.name} ${k.ref}`.toLocaleLowerCase('tr-TR')}"><span>${k.name}</span><span class="muted">${k.ref || ''}</span></button>`)}</div>
+      <p class="al-err" data-link-err role="alert" hidden></p>
+      <div class="al-foot"><button type="button" class="btn btn--outline" data-link-close>Vazgeç</button><button type="button" class="btn btn--primary" data-link-go disabled>Bağla</button></div>
+    </div></dialog>` : ''}
 
     <section class="dz-settings" id="dz-settings" hidden>
       <div class="dz-settings__grid">
@@ -112,7 +126,7 @@ function designerPage(c, { selected: couple = null, project = null, csrf, demoAd
       </div>
     </div>
   </div>`;
-  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=22'] });
+  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=23'] });
 }
 
 module.exports = { designerPage };

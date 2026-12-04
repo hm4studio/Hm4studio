@@ -1697,6 +1697,34 @@
       S.couple.name = d.name; $('[data-pname]').textContent = d.name; document.title = `Albüm · ${d.name}`;
     } catch (e) { status(e.message || 'Ad değiştirilemedi.'); }
   });
+  // Bağımsız projeyi bir çiftin albümüne taşı
+  const linkDlg = $('[data-link-dlg]');
+  if (linkDlg) {
+    const lq = linkDlg.querySelector('[data-link-q]'); const lerr = linkDlg.querySelector('[data-link-err]'); const lgo = linkDlg.querySelector('[data-link-go]');
+    let cid = 0;
+    $('[data-link]').addEventListener('click', () => { lerr.hidden = true; linkDlg.showModal(); lq.focus(); });
+    linkDlg.querySelector('[data-link-close]').addEventListener('click', () => linkDlg.close());
+    lq.addEventListener('input', () => { const t = lq.value.trim().toLocaleLowerCase('tr-TR'); linkDlg.querySelectorAll('[data-cid]').forEach((b) => { b.hidden = Boolean(t) && !b.dataset.q.includes(t); }); });
+    linkDlg.querySelectorAll('[data-cid]').forEach((b) => b.addEventListener('click', () => {
+      cid = Number(b.dataset.cid); lgo.disabled = false;
+      linkDlg.querySelectorAll('[data-cid]').forEach((x) => x.classList.toggle('is-on', x === b));
+    }));
+    const go = async (ustune) => {
+      if (!cid) return;
+      lgo.disabled = true; lerr.hidden = true;
+      try {
+        if (dirty) await saveNow();
+        const r = await fetch(`${base}/bagla`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ cift: cid, ustune }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'Bağlanamadı.');
+        if (d.needConfirm) { if (window.confirm(d.message)) return go(true); lgo.disabled = false; return; }
+        if (d.missCount) window.alert(`${d.moved} fotoğraf taşındı. Eşleşmeyen ${d.missCount} fotoğraf albümden çıkarıldı: ${d.miss.join(', ')}${d.missCount > d.miss.length ? '…' : ''}. Proje silinmedi; listede duruyor.`);
+        dirty = false; clearTimeout(saveT);
+        window.location.href = d.url;
+      } catch (e) { lerr.textContent = e.message; lerr.hidden = false; lgo.disabled = false; }
+    };
+    lgo.addEventListener('click', () => go(false));
+  }
   const delForm = $('[data-del]');
   if (delForm) delForm.addEventListener('submit', (e) => { if (!window.confirm('Proje ve yüklenen fotoğraf kopyaları silinsin mi? Bu geri alınamaz.')) e.preventDefault(); else { dirty = false; clearTimeout(saveT); } });
 

@@ -127,7 +127,7 @@ function register(router) {
     if (pid) {
       const pj = db.getProject(pid);
       if (!pj) return redirect(res, '/admin/album');
-      return html(res, views.designerPage(getContent(), { project: pj, ...common }));
+      return html(res, views.designerPage(getContent(), { project: pj, couples: db.listCouples().map((k) => ({ id: k.id, name: k.name, ref: k.ref_no || '', date: k.event_date || '' })), ...common }));
     }
     html(res, albumsView.albumsPage(getContent(), { items: albumItems(), starters: starterCouples(), ...common }));
   });
@@ -218,8 +218,10 @@ function albumItems() {
       : st === 'onay' ? 'Çiftin incelemesinde' : st === 'ok' ? 'Baskıya hazır' : st === 'baski' ? 'Tedarikçide'
       : st === 'tamam' ? 'Albüm geldi' : st === 'yarim' ? `Kaldığınız yaprak: ${info.sheet}`
       : c.fav_count ? `${c.fav_count} fotoğraf seçildi` : `${c.edited_count} düzenlenmiş fotoğraf`;
+    const ch = parseDraft(c.album_choice);
     items.push({
       kind: 'cift', id: c.id, name: c.name, ref: c.ref_no || '', href: `/admin/album?cift=${c.id}`,
+      choice: ch && ch.model ? [ch.model, ch.renk, ch.boy].filter(Boolean).join(' · ') : '',
       st, label, note, size: info.size || String(c.boyut || ''), leaves: info.leaves, planned: info.planned,
       at: c.album_draft_at || c.album_design_at || '', cover: info.cover.map((id) => `/m/${id}/thumb`),
     });
@@ -319,6 +321,44 @@ function registerProjects(router) {
     if (!name) throw new HttpError(400, 'Ad boş olamaz.');
     db.renameProject(j.id, name);
     json(res, { ok: true, name });
+  });
+
+  // Bağımsız projeyi bir çiftin albümüne taşı: proje fotoğrafları çiftin fotoğraflarıyla dosya adından eşleştirilir
+  router.post('/admin/projeler/:id/bagla', async (req, res, { params }) => {
+    admin(req); checkCsrf(req);
+    const j = projectOr404(params.id);
+    const b = await readJson(req);
+    const couple = db.getCouple(toId(b.cift));
+    if (!couple) throw new HttpError(400, 'Çift bulunamadı.');
+    const d = parseDraft(j.draft);
+    if (!d || !Array.isArray(d.pages) || !d.pages.some((l) => Array.isArray(l) && l.length)) throw new HttpError(400, 'Projede yerleştirilmiş yaprak yok.');
+    if (couple.album_draft && !b.ustune) return json(res, { ok: false, needConfirm: true, message: `${couple.name} için başlanmış bir albüm taslağı var. Üzerine yazılsın mı?` });
+    const key = (n) => String(n || '').toLowerCase().replace(/\.[a-z0-9]{2,5}$/, '').replace(/[^a-z0-9]/g, '');
+    const ser = (n) => { const m = String(n || '').replace(/\.[a-z0-9]{2,5}$/i, '').match(/\d{3,}/g); return m ? m[m.length - 1] : ''; };
+    const used = [...new Set(d.pages.flat())];
+    const pph = new Map(db.listProjectPhotos(j.id).map((p) => [p.id, p]));
+    // Hangi küme (albüm seçimi ya da tüm düzenlenmişler) daha çok eşleşiyorsa o
+    let best = null;
+    for (const set of ['secim', 'duzenli']) {
+      const list = photoList(couple, set);
+      const byK = new Map(); const byS = new Map();
+      list.forEach((p) => { const k = key(p.name), s2 = ser(p.name); if (k && !byK.has(k)) byK.set(k, p.id); if (s2 && !byS.has(s2)) byS.set(s2, p.id); });
+      const map = new Map(); const miss = [];
+      for (const id of used) {
+        const pp = pph.get(id);
+        const hit = pp && (byK.get(key(pp.name)) || (ser(pp.name) && byS.get(ser(pp.name))));
+        if (hit) map.set(id, hit); else miss.push(pp ? pp.name : `#${id}`);
+      }
+      if (!best || map.size > best.map.size) best = { set, map, miss };
+    }
+    if (!best.map.size) throw new HttpError(400, `Projedeki fotoğraflar ${couple.name} çiftinin fotoğraflarıyla eşleşmedi. Dosya adları aynı olmalı (ör. DSC04412).`);
+    const pages = d.pages.map((l) => (Array.isArray(l) ? l.map((id) => best.map.get(id)).filter(Boolean) : []));
+    const crop = {};
+    Object.entries(d.crop || {}).forEach(([k, v]) => { const n = best.map.get(Number(k)); if (n) crop[n] = v; });
+    db.setAlbumDraft(couple.id, JSON.stringify({ ...d, set: best.set, pages, crop, sent: undefined, sentV: 2 }));
+    const all = !best.miss.length;
+    if (all) { db.deleteProject(j.id); media.removeProjectFolder(j.id); }
+    json(res, { ok: true, url: `/admin/album?cift=${couple.id}`, moved: best.map.size, miss: best.miss.slice(0, 20), missCount: best.miss.length, deleted: all });
   });
 
   router.post('/admin/projeler/:id/sil', async (req, res, { params }) => {

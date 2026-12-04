@@ -761,7 +761,7 @@ module.exports = {
   setDownloadOverride: (id, on) => q('UPDATE couples SET dl_override = ? WHERE id = ?').run(on ? 1 : 0, id),
   setAlbumDraft: (id, json) => q("UPDATE couples SET album_draft = ?, album_draft_at = datetime('now') WHERE id = ?").run(json || null, id),
   // Albümler ekranı: albüm işi olan çiftler (taslak, tasarım durumu, kilitli seçim ya da düzenlenmiş fotoğraf)
-  listAlbumCouples: () => q(`SELECT c.id, c.name, c.ref_no, c.album_draft, c.album_draft_at, c.album_design_state, c.album_design_at, c.album_locked, c.delivered_at,
+  listAlbumCouples: () => q(`SELECT c.id, c.name, c.ref_no, c.album_choice, c.album_draft, c.album_draft_at, c.album_design_state, c.album_design_at, c.album_locked, c.delivered_at,
       (SELECT COUNT(*) FROM favorites f WHERE f.couple_id = c.id) AS fav_count,
       (SELECT COUNT(*) FROM photos p WHERE p.couple_id = c.id AND p.kind = 'duzenli') AS edited_count,
       (SELECT COUNT(*) FROM album_pages a WHERE a.couple_id = c.id AND a.status = 'degisiklik') AS change_pages,

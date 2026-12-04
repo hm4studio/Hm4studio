@@ -139,7 +139,9 @@ function editPage(c, { item: m, known, csrf, flash: f, demoAdmin }) {
 }
 
 // ───────── Çift tarafı ─────────
-const shell = (c, o, body, scripts = []) => require('./panel').coupleShell(c, { couple: o.couple, page: 'album', csrf: o.csrf, flash: o.flash, body, scripts });
+const shell = (c, o, body, scripts = []) => (o.admin
+  ? panelLayout(c, { title: `Albüm önizleme · ${o.couple.name}`, csrf: o.csrf, nav: admin.adminNav('album', o.csrf, o.demoAdmin), home: '/admin', tabs: admin.adminTabs('album', o.demoAdmin), body: h`<div class="container">${body}</div>`, scripts })
+  : require('./panel').coupleShell(c, { couple: o.couple, page: 'album', csrf: o.csrf, flash: o.flash, body, scripts }));
 const qs = (o) => new URLSearchParams(o).toString();
 
 function choiceBox(ch, locked) {
@@ -182,7 +184,7 @@ function coupleDetail(c, o) {
   const renk = m.renkler.find((r) => r.ad === pick.renk) || m.renkler[0];
   const boy = m.ebatlar.find((e) => e.kod === pick.boy) || m.ebatlar[0];
   const body = h`<div class="ak ak-detail">
-    <p class="ed__kicker"><a href="/panel/albumum">Katalog</a></p>
+    ${o.admin ? h`<p class="ed__kicker"><a href="/admin/album?cift=${o.couple.id}">${o.couple.name} · albüm</a></p>${o.flash ? flash(o.flash.message, o.flash.type) : ''}<p class="ak-admnote">${icon('eye')}Çiftin seçtiği albüm, seçtiği renk ve boyla. Rengi ya da boyu burada değiştirmek yalnızca önizlemeyi değiştirir; çiftin seçimi aynı kalır.</p>` : h`<p class="ed__kicker"><a href="/panel/albumum">Katalog</a></p>`}
     <div class="ak-detail__grid">
       <div class="ak-gal" data-ak-gal>
         <div class="ak-gal__main">
@@ -205,7 +207,7 @@ function coupleDetail(c, o) {
         <div class="ak-ctas">
           <a class="btn btn--ghost ak-ar" data-ak-ar="ios" rel="ar" href="#" hidden aria-disabled="true"><img class="ak-arimg" src="${m.foto}" alt="">${icon('camera')}<span>Masamda gör</span></a>
           <a class="btn btn--ghost ak-ar" data-ak-ar="android" href="#" hidden aria-disabled="true">${icon('camera')}<span>Masamda gör</span></a>
-          ${locked ? h`<p class="muted">Albümünüz tasarıma alındı; seçim kilitli.</p>` : h`<button class="btn btn--primary" type="submit">${icon('check')}Bunu seçiyorum</button>`}
+          ${o.admin ? '' : locked ? h`<p class="muted">Albümünüz tasarıma alındı; seçim kilitli.</p>` : h`<button class="btn btn--primary" type="submit">${icon('check')}Bunu seçiyorum</button>`}
         </div>
         <p class="muted ak-arnote" data-ak-arnote hidden>"Masamda gör" telefonda çalışır: bu sayfayı iPhone'da ya da Android'de açın.</p>
         <p class="muted ak-arnote" data-ak-arsafari hidden>iPhone ve iPad'de "Masamda gör"ü Safari ile açın; diğer tarayıcılarda görüntüden çıkış düğmesi çıkmayabilir.</p>

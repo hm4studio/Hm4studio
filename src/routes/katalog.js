@@ -141,8 +141,20 @@ function register(router) {
     html(res, views.coupleDetail(getContent(), { couple, item, pick, names, date, photo: coverPhoto(couple), locked: lockedFor(couple), csrf: req.session.csrf, flash: takeFlash(req) }));
   });
   // "Masamda gör": seçilen renk + boy + kapak yazısıyla 3D dosya (kapak yazısı PNG'sini tarayıcı çizer)
+  // Admin: çiftin seçtiği albümü (renk, boy, kapak yazısıyla) önizle ve "Masamda gör"
+  router.get('/admin/album/onizle', (req, res, { query }) => {
+    if (!requireAdmin(req, res)) return;
+    const couple = db.getCouple(Number(query.get('cift')) || 0);
+    if (!couple) throw new HttpError(404, 'Çift bulunamadı');
+    const ch = choiceOf(couple);
+    const item = ch && katalog.list().find((x) => x.no === ch.no);
+    if (!item) { setFlash(req, { message: 'Çift henüz katalogdan model seçmedi.', type: 'info' }); return redirect(res, `/admin/album?cift=${couple.id}`); }
+    const pick = { renk: ch.renk, boy: ch.kod };
+    const names = ch.isim || String(couple.name || '').replace(/\s+(ve|&|-)\s+/i, ' & ');
+    html(res, views.coupleDetail(getContent(), { couple, item, pick, names, date: ch.tarih || '', photo: coverPhoto(couple), locked: true, admin: true, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
+  });
   router.post('/panel/albumum/ar', async (req, res) => {
-    if (req.session?.kind !== 'couple') throw new HttpError(401, 'Oturum gerekli');
+    if (req.session?.kind !== 'couple' && req.session?.kind !== 'admin') throw new HttpError(401, 'Oturum gerekli');
     checkCsrf(req);
     let b;
     try { b = JSON.parse((await readBody(req, 6 * 1024 * 1024)).toString('utf8') || '{}'); } catch { throw new HttpError(400, 'Geçersiz istek.'); }

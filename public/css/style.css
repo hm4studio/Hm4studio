@@ -4149,3 +4149,15 @@ body.is-touring .install { display: none !important; }
 .cal__ev.is-pv { outline: 2px solid var(--navy, #1f2a3a); outline-offset: 1px; border-radius: 4px; }
 .pre-prev { font-size: .82rem; margin: 6px 0 0; padding: 7px 10px; border-radius: 8px; }
 .pre-prev.is-ok { background: #e9f2ea; color: #2f5d3a; } .pre-prev.is-bad { background: #fbe6e3; color: #a3271f; }
+/* Albümler: çiftin katalog seçimi */
+.al-choice { display: flex; align-items: center; gap: 5px; font-size: .78rem; color: var(--graphite); margin-top: 4px; }
+.al-choice svg { width: 13px; height: 13px; flex: none; color: var(--pencil); }
+.dz-album__choice { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .84rem; margin-top: 4px; }
+.dz-album__choice svg { width: 15px; height: 15px; }
+.dz-album__choice a { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.ak-admnote { display: flex; gap: 8px; align-items: flex-start; background: #eef2f8; color: #2c4f7c; border-radius: 10px; padding: 10px 12px; font-size: .86rem; margin: 0 0 16px; }
+.ak-admnote svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.dz-link__list { margin-top: 6px; max-height: 300px; }
+.al-starter[hidden] { display: none; }
+.al-starter.is-on { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
+button.al-starter { background: #fff; font: inherit; text-align: left; cursor: pointer; width: 100%; }

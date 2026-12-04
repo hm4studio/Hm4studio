@@ -35,6 +35,7 @@ function card(it) {
     <span class="al-body">
       <span class="al-name">${it.name}</span>
       <span class="al-meta">${meta}</span>
+      ${it.choice ? h`<span class="al-choice">${icon('book')}${it.choice}</span>` : ''}
       ${pct ? h`<span class="al-bar"><i data-pct="${pct}"></i></span>` : ''}
       <span class="al-row"><span>${it.note}</span><span class="muted">${when(it.at)}</span></span>
     </span>
