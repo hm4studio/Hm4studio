@@ -140,7 +140,9 @@ function snapshotData(c, card, events, payments) {
     indirim: card.discount || 0,
     toplam: card.total || 0,
     kapora: paid,
-    kalan: Math.max((card.total || 0) - paid, 0),
+    // Kapora sonra ödenecekse (söz verilen tutar ve tarih) sözleşmeye yazılır
+    kaporaSoz: card.deposit_promise > 0 ? { tutar: card.deposit_promise, tarih: shortDate(card.deposit_promise_on) } : null,
+    kalan: Math.max((card.total || 0) - paid - (card.deposit_promise > 0 ? card.deposit_promise : 0), 0),
     kalanTarih: shortDate(lastDate) ? `${shortDate(lastDate)} (çekim günü)` : 'Çekim günü',
   };
 }
@@ -148,12 +150,16 @@ function snapshotData(c, card, events, payments) {
 // Metni HTML'e çevirir. signer: { ad, tc, adres, izin, imza (data URL), tarih } — imzalanmadıysa boş alanlar
 function render(data, signer = {}) {
   const co = data.company || {};
+  const soz = data.kaporaSoz && data.kaporaSoz.tutar > 0 ? data.kaporaSoz : null;
+  const sozTarih = soz ? (soz.tarih || '…/…/……') : '';
   const inline = {
-    sehir: data.sehir, kapora: tl(data.kapora), toplam: tl(data.toplam), kalan: tl(data.kalan), mahkeme: co.mahkeme || '…',
+    sehir: data.sehir, kapora: tl(data.kapora + (soz ? soz.tutar : 0)), toplam: tl(data.toplam), kalan: tl(data.kalan), mahkeme: co.mahkeme || '…',
     imza_tarihi: signer.tarih || '…/…/……', paylasim_izni: signer.izin === 'evet' ? '☒ İzin veriyorum  ☐ İzin vermiyorum' : signer.izin === 'hayir' ? '☐ İzin veriyorum  ☒ İzin vermiyorum' : '☐ İzin veriyorum  ☐ İzin vermiyorum',
     musteri: data.musteri, randevu_no: data.randevuNo,
   };
-  const fill = (line) => line.replace(/\{([a-z_]+)\}/g, (m, k) => (inline[k] !== undefined ? inline[k] : m));
+  // Kapora sözü: "rezervasyon aşamasında" yerine söz verilen tarih; "Ödenen" yerine "Ödenen veya ödenecek"
+  const prep = (line) => (soz ? line.replace(/\{kapora\} kapora \(rezervasyon aşamasında\)/g, `{kapora} kapora (en geç ${sozTarih} tarihinde ödenecektir)`).replace(/Ödenen \{kapora\}/g, 'Ödenen veya ödenecek {kapora}') : line);
+  const fill = (line) => prep(line).replace(/\{([a-z_]+)\}/g, (m, k) => (inline[k] !== undefined ? inline[k] : m));
   const blocks = {
     TARAFLAR: () => h`<div class="ct-parties">
       <div><p class="ct-k">Yüklenici</p><p>${co.unvan}<br>Sorumlu kişi: ${co.sorumlu}<br>${co.vergiDairesi ? h`Vergi dairesi: ${co.vergiDairesi}` : ''}${co.vergiNo ? h` · Vergi no: ${co.vergiNo}` : ''}<br>${co.adres}<br>${co.telefon}</p></div>
@@ -167,9 +173,11 @@ function render(data, signer = {}) {
       ${data.indirim ? h`<tr><td>Hizmetler toplamı</td><td class="num">${tl(data.araToplam)}</td></tr><tr><td>İndirim</td><td class="num">− ${tl(data.indirim)}</td></tr>` : ''}
       <tr><td>Toplam hizmet bedeli</td><td class="num">${tl(data.toplam)}</td></tr>
       <tr><td>Alınan kapora</td><td class="num">${tl(data.kapora)}</td></tr>
+      ${soz ? h`<tr><td>Ödenecek kapora</td><td class="num">${tl(soz.tutar)} · en geç ${sozTarih}</td></tr>` : ''}
       <tr><td>Kalan ödeme</td><td class="num">${tl(data.kalan)}</td></tr>
       <tr><td>Kalan ödeme tarihi</td><td class="num">${data.kalanTarih}</td></tr>
-    </tbody></table>`,
+    </tbody></table>
+    ${soz ? h`<p class="ct-flexnote"><b>Kapora ödemesi:</b> Müşteri, ${tl(soz.tutar)} tutarındaki kaporayı en geç ${sozTarih} tarihinde ödemeyi kabul ve taahhüt eder. Kapora bu tarihte ödendiğinde rezervasyon kesinleşir.</p>` : ''}`,
     IMZA: () => h`<div class="ct-sign">
       <div><p class="ct-k"><span lang="en">${co.unvan || 'HM4 Studio'}</span> yetkilisi</p><p>${co.sorumlu}</p>${(co.imza || studioSignature()) ? h`<img class="ct-sig" src="${co.imza || studioSignature()}" alt="Yetkili imzası">` : ''}</div>
       <div><p class="ct-k">Müşteri</p><p>${signer.ad || '……………………'}</p>${signer.imza ? h`<img class="ct-sig" src="${signer.imza}" alt="Müşteri imzası">` : h`<p class="muted">İmza bekleniyor</p>`}</div>
