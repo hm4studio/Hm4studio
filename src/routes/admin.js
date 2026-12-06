@@ -126,6 +126,14 @@ function register(router) {
     if (activity.length && !demo.isDemoAdmin(req)) db.markActivitySeen(activity[0].id);
   });
 
+  router.get('/admin/panel-girisleri', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const couples = db.listCouples();
+    const now = new Date().getFullYear();
+    const years = [...new Set([now, ...couples.map((k) => Number((k.event_date || k.created_at || '').slice(0, 4))).filter(Boolean)])].sort((a, b) => b - a).slice(0, 4);
+    const year = Number(new URL(req.url, 'http://x').searchParams.get('sezon')) || now;
+    html(res, views.panelLoginsPage(getContent(), { couples, year, years, csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req) }));
+  });
   router.get('/admin/ciftler', (req, res) => {
     if (!requireAdmin(req, res)) return;
     html(res, views.couplesPage(getContent(), { couples: db.listCouples(), prebookings: db.openPrebookings(), csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));

@@ -412,6 +412,7 @@ function couplesPage(c, { couples, csrf, flash: f, demoAdmin, prebookings = [] }
           <button type="button" class="seg__btn" data-view="board" role="tab" aria-selected="false">Aşamalar</button>
         </div>
         <a class="btn btn--text btn--sm" href="/admin/arw" title="Eski seçim listesiyle ARW'leri bul">${icon('folder')}ARW Bulucu</a>
+        <a class="btn btn--text btn--sm" href="/admin/panel-girisleri">${icon('eye')}Panel girişleri</a>
         <a class="btn btn--text btn--sm" href="/admin/randevular.csv">${icon('download')}Excel</a>
       </header>
       <div class="card-filters" data-card-filters>
@@ -508,6 +509,44 @@ function activityPage(c, { list, csrf, demoAdmin }) {
     ${list.length ? h`<ul class="abox act__list">${list.map(actRow)}</ul>` : h`<p class="muted">Henüz gelişme yok. Çiftler seçim yaptıkça, onay verdikçe burada görünecek.</p>`}
   </div>`;
   return panelLayout(c, { title: 'Son gelişmeler', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=22'] });
+}
+
+// Panel girişleri: sezona göre kaç çift panele girdi, kim hiç girmedi
+function panelLoginsPage(c, { couples, year, years, csrf, demoAdmin }) {
+  const list = couples.filter((k) => (k.event_date || k.created_at || '').slice(0, 4) === String(year))
+    .sort((a, b) => (a.last_seen_at ? 1 : 0) - (b.last_seen_at ? 1 : 0) || (b.last_seen_at || '').localeCompare(a.last_seen_at || '') || (a.event_date || '').localeCompare(b.event_date || ''));
+  const seen = list.filter((k) => k.last_seen_at).length;
+  const app = list.filter((k) => k.app_last_at).length;
+  const pct = list.length ? Math.round((seen / list.length) * 100) : 0;
+  const ini = (n) => (n || '').split(/\s*(?:&|ve|-)\s*|\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toLocaleUpperCase('tr-TR')).join('');
+  const date = (d) => d ? d.slice(0, 10).split('-').reverse().slice(0, 2).join('.') : '';
+  const row = (k) => h`<li class="act__row" data-grp="${k.last_seen_at ? 'Girdi' : 'Girmedi'}">
+    <span class="aitem__av av--${k.last_seen_at ? 'sec' : 'pay'}">${ini(k.name)}</span>
+    <a class="act__m" href="/admin/ciftler/${k.id}"><span><strong>${k.name}</strong></span><small>${[k.event_date ? `Düğün ${date(k.event_date)}` : '', k.last_seen_at ? `son giriş ${seenText(k.last_seen_at)} · ${k.visit_count} kez` : 'panele hiç girmedi'].filter(Boolean).join(' · ')}</small></a>
+    ${k.last_seen_at ? h`<span class="muted" title="${appSeen(k)}">${icon(k.app_last_at ? 'phone' : 'eye')}</span>` : h`<a class="btn btn--outline btn--sm act__go" href="/admin/ciftler/${k.id}#access-title">Bilgi gönder</a>`}
+  </li>`;
+  const body = h`
+  <div class="container act-page">
+    <a class="back-link" href="/admin/ciftler">${icon('left')}Çiftler</a>
+    <h1 class="page-title">Panel girişleri</h1>
+    <div class="act__chips act__chips--season" role="toolbar" aria-label="Sezon">
+      ${years.map((y) => h`<a class="chip${y === year ? ' is-on' : ''}" href="/admin/panel-girisleri?sezon=${y}">${y} sezonu</a>`)}
+    </div>
+    <div class="stats stats--4">
+      <div class="stat"><span class="stat__num">${list.length}</span><span class="stat__label">Toplam çift</span></div>
+      <div class="stat"><span class="stat__num">${seen}</span><span class="stat__label">Panele giren · %${pct}</span></div>
+      <div class="stat"><span class="stat__num">${app}</span><span class="stat__label">Uygulamayı kuran</span></div>
+      <div class="stat"><span class="stat__num">${list.length - seen}</span><span class="stat__label">Hiç girmeyen</span></div>
+    </div>
+    <div class="act__chips" role="toolbar" aria-label="Süz">
+      <button type="button" class="chip is-on" data-act-f="">Tümü</button>
+      <button type="button" class="chip" data-act-f="Girdi">Girdi</button>
+      <button type="button" class="chip" data-act-f="Girmedi">Girmedi</button>
+    </div>
+    ${list.length ? h`<ul class="abox act__list">${list.map(row)}</ul>` : h`<p class="muted">Bu sezonda çift yok.</p>`}
+    <p class="muted">Giriş takibi 8 Kasım 2026'da başladı; daha önce giren çiftler, o tarihten sonra girdilerse görünür.</p>
+  </div>`;
+  return panelLayout(c, { title: 'Panel girişleri', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=22'] });
 }
 
 function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selections = [], quotes = [], newLeads = 0, reminders = [], prebookings = [], signed = [], disk = null, adminName = '', checks = [], orderPrompts = [], tasks = [], team = [], couples, monthEvents, upcoming, ym, csrf, flash: f, demoAdmin }) {
@@ -928,7 +967,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=117">
+<link rel="stylesheet" href="/css/style.css?v=118">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1097,7 +1136,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=117"></head>
+  <link rel="stylesheet" href="/css/style.css?v=118"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -2638,6 +2677,7 @@ function packagesPage(c, { packages, pkg, csrf, flash: f, demoAdmin }) {
 
 module.exports = {
   activityPage,
+  panelLoginsPage,
   staffAccount,
   tasksPage,
   portfolioTagsPage,

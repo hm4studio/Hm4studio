@@ -3742,6 +3742,8 @@ body.is-touring .install { display: none !important; }
 .act__chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
 .act__chips .chip { font: inherit; font-size: .8rem; padding: 6px 12px; border-radius: 20px; background: #fff; border: 1px solid #e6e0d4; color: var(--pencil); cursor: pointer; }
 .act__chips .chip.is-on { background: #1f2a3a; border-color: #1f2a3a; color: #fff; }
+a.chip { text-decoration: none; display: inline-flex; align-items: center; }
+.act__chips--season { margin: 12px 0 18px; }
 .act-page { max-width: 760px; padding-bottom: 40px; }
 @media (max-width: 640px) { .act__row { padding: 11px 12px; gap: 10px; } .act__go { padding: 6px 9px; font-size: .78rem; } }
 
