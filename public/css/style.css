@@ -454,6 +454,7 @@ body:has(.demo-banner) .site-header--overlay.is-solid { position: fixed; top: 0;
 .stat { background: var(--surface); border: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 4px; }
 .stat__num { font-family: var(--serif); font-size: 2.6rem; line-height: 1; }
 .stat__label { font-size: .85rem; color: var(--muted); }
+.stat__sub { display: block; margin-top: 4px; font-size: .74rem; color: var(--ink-2); line-height: 1.35; }
 .stat__list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: .92rem; }
 .stat__list li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 4px 0; }
 .fb-list { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 10px; }

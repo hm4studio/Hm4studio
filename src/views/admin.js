@@ -967,7 +967,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=118">
+<link rel="stylesheet" href="/css/style.css?v=119">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1008,16 +1008,25 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 </body></html>`);
 }
 
-// Aylık rapor: etkinlik sayısı, ciro (etkinlik ayına göre), tahsilat (ödeme ayına göre), müşteri kaynakları
+// Aylık rapor: etkinlik sayısı, ciro ve alınan (ikisi de etkinlik ayına göre), müşteri kaynakları
 function report(c, { staff = null, year, events, payments, couples, csrf, demoAdmin }) {
   // Ciro indirim düşülerek: çiftin indirimi etkinliklerine fiyatları oranında dağıtılır
   const kOf = new Map(couples.map((k) => [k.id, k]));
   const net = (e) => { const k = kOf.get(e.couple_id); return k && k.discount && k.gross ? Math.round(e.price * (k.total / k.gross)) : e.price; };
+  // Alınan (kapora + ödemeler): çiftin ödemeleri, etkinliklerine fiyatları oranında dağıtılır;
+  // böylece geçen yıl alınan kapora, etkinliğin olduğu yılın raporunda görünür.
+  const paidBy = new Map(); for (const p of payments) paidBy.set(p.couple_id, (paidBy.get(p.couple_id) || 0) + p.amount);
+  const netBy = new Map(); for (const e of events) netBy.set(e.couple_id, (netBy.get(e.couple_id) || 0) + net(e));
+  const cntBy = new Map(); for (const e of events) cntBy.set(e.couple_id, (cntBy.get(e.couple_id) || 0) + 1);
+  const got = (e) => { const P = paidBy.get(e.couple_id) || 0; if (!P) return 0; const N = netBy.get(e.couple_id) || 0; return N ? P * net(e) / N : P / (cntBy.get(e.couple_id) || 1); };
+  const cashIn = payments.filter((p) => p.paid_on.startsWith(String(year))).reduce((s, p) => s + p.amount, 0);
   const months = MONTHS.map((name, i) => {
     const key = `${year}-${String(i + 1).padStart(2, '0')}`;
     const evs = events.filter((e) => e.event_date && e.event_date.startsWith(key));
-    return { name, key, count: evs.length, revenue: evs.reduce((s, e) => s + net(e), 0), collected: payments.filter((p) => p.paid_on.startsWith(key)).reduce((s, p) => s + p.amount, 0) };
+    return { name, key, count: evs.length, revenue: evs.reduce((s, e) => s + net(e), 0), collected: evs.reduce((s, e) => s + got(e), 0) };
   });
+  const gotYear = Math.round(months.reduce((s, m) => s + m.collected, 0));
+  for (const m of months) m.collected = Math.round(m.collected);
   const maxRev = Math.max(1, ...months.map((m) => Math.max(m.revenue, m.collected)));
   const yearCouples = couples.filter((k) => events.some((e) => e.couple_id === k.id && e.event_date && e.event_date.startsWith(String(year))));
   const sources = new Map();
@@ -1045,12 +1054,12 @@ function report(c, { staff = null, year, events, payments, couples, csrf, demoAd
       <div class="stat"><span class="stat__num">${tot.count}</span><span class="stat__label">Etkinlik</span></div>
       <div class="stat"><span class="stat__num">${yearCouples.length}</span><span class="stat__label">Müşteri</span></div>
       <div class="stat"><span class="stat__num stat__num--sm">${tl(tot.revenue)}</span><span class="stat__label">Ciro (etkinlik tarihine göre)</span></div>
-      <div class="stat"><span class="stat__num stat__num--sm">${tl(tot.collected)}</span><span class="stat__label">Tahsilat</span></div>
+      <div class="stat"><span class="stat__num stat__num--sm">${tl(gotYear)}</span><span class="stat__label">Alınan (kapora + ödeme)</span><span class="stat__sub">Kalan ${tl(Math.max(0, tot.revenue - gotYear))} · Bu yıl kasaya giren ${tl(cashIn)}</span></div>
     </div>
 
     <section class="panel-section">
       <div class="panel-section__head"><h2 class="panel-section__title">Aylara göre</h2>
-        <p class="muted"><span class="legend legend--rev"></span>Ciro <span class="legend legend--col"></span>Tahsilat</p></div>
+        <p class="muted"><span class="legend legend--rev"></span>Ciro <span class="legend legend--col"></span>Alınan</p></div>
       <ul class="rbars">${months.map((m) => h`
         <li class="rbar">
           <span class="rbar__name">${m.name}</span>
@@ -1058,7 +1067,7 @@ function report(c, { staff = null, year, events, payments, couples, csrf, demoAd
             <span class="rbar__bar rbar__bar--rev" data-pct="${Math.round(m.revenue / maxRev * 100)}"></span>
             <span class="rbar__bar rbar__bar--col" data-pct="${Math.round(m.collected / maxRev * 100)}"></span>
           </span>
-          <span class="rbar__val">${m.count ? `${m.count} etkinlik · ` : ''}${tl(m.revenue)}</span>
+          <span class="rbar__val">${m.count ? `${m.count} etkinlik · ` : ''}${tl(m.revenue)}${m.collected ? ` · alınan ${tl(m.collected)}` : ''}</span>
         </li>`)}</ul>
     </section>
 
@@ -1136,7 +1145,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=118"></head>
+  <link rel="stylesheet" href="/css/style.css?v=119"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
