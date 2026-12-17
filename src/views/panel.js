@@ -140,9 +140,11 @@ function albumBar(couple, favCount, { admin, csrf, base }) {
   let action;
   if (locked) {
     action = h`<span class="badge badge--done">${icon('check')}Seçim tamamlandı</span>${admin ? h`
-      <form method="post" action="${base}/album-kilit" class="inline-form">
+      <form method="post" action="${base}/album-kilit" class="inline-form album-unlock">
         <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="locked" value="0">
-        <button class="btn btn--text btn--sm" type="submit">Kilidi aç</button>
+        <label class="album-unlock__lim"><span>Yeni sınır</span>
+          <input type="number" name="limit" min="1" max="1000" inputmode="numeric" value="${favCount >= limit ? limit * 2 : limit}"> kare</label>
+        <button class="btn btn--outline btn--sm" type="submit">Kilidi aç</button>
       </form>` : ''}`;
   } else if (admin) {
     action = h`<span class="muted">Çift seçim yapıyor</span>`;

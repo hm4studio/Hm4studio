@@ -1317,8 +1317,10 @@ function register(router) {
     if (!form) return;
     const couple = getCoupleOr404(params.id);
     const locked = form.locked === '1';
-    db.setAlbumLocked(couple.id, locked);
-    setFlash(req, { message: locked ? 'Albüm seçimi kilitlendi.' : 'Kilit açıldı; çift yeniden seçim yapabilir.', type: 'success' });
+    const lim = Number.parseInt(form.limit, 10);
+    const limit = !locked && lim >= 1 && lim <= 1000 ? lim : couple.album_limit;
+    db.setAlbum(couple.id, { limit, locked });
+    setFlash(req, { message: locked ? 'Albüm seçimi kilitlendi.' : `Kilit açıldı; çift seçime devam edebilir (sınır ${limit} kare).`, type: 'success' });
     redirect(res, `/admin/ciftler/${couple.id}`);
   });
 

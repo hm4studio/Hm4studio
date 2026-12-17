@@ -4171,3 +4171,7 @@ button.al-starter { background: #fff; font: inherit; text-align: left; cursor: p
 .dz-def__st { font-size: .76rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; margin-left: 6px; background: #fff; color: var(--pencil); }
 .dz-def__st.is-ok { background: #e9f2ea; color: #2f5d3a; } .dz-def__st.is-diff { background: #fbf0de; color: #7a5410; }
 .dz-def__a { display: flex; gap: 8px; flex-wrap: wrap; }
+.album-unlock { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.album-unlock__lim { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--ink-2); }
+.album-unlock__lim span { color: var(--muted); }
+.album-unlock__lim input { width: 68px; padding: 6px 8px; font: inherit; text-align: center; border: 1px solid var(--line, #d9d4cc); border-radius: 8px; background: #fff; }
