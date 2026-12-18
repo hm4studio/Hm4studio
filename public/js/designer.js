@@ -70,7 +70,8 @@
     clearTimeout(saveT); dirty = false;
     try { await fetch(`${base}/tasarimci/taslak`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(snapshot()) }); } catch { /* bir sonraki kayıtta denenir */ }
   }
-  function scheduleSave() {
+  function scheduleSave() { noteChange(); saveRaw(); }
+  function saveRaw() {
     if (local) return;
     $('[data-save]').textContent = 'Kaydediliyor…';
     dirty = true;
@@ -84,6 +85,40 @@
       } catch { $('[data-save]').textContent = 'Kaydedilemedi'; }
     }, 1200);
   }
+
+  // ── Geri al / yinele ──
+  // Her değişiklik scheduleSave'den geçer; değişiklikten önceki hâl yığına konur.
+  // Art arda gelen küçük değişiklikler (kaydırıcı, sürükleme) tek adım sayılır.
+  let hist = [], fut = [], baseSt = null, pend = false, histT = null;
+  const cap = () => JSON.stringify({ ...snapshot(), crop: S.crop, out: S.out });
+  function histBtns() {
+    const u = $('[data-undo]'), r = $('[data-redo]');
+    if (u) u.disabled = !hist.length && !pend; if (r) r.disabled = !fut.length;
+  }
+  function histReset() { hist = []; fut = []; pend = false; clearTimeout(histT); baseSt = cap(); histBtns(); }
+  function noteChange() {
+    if (baseSt == null) return;
+    if (!pend) { hist.push(baseSt); if (hist.length > 80) hist.shift(); fut = []; pend = true; }
+    clearTimeout(histT);
+    histT = setTimeout(() => { baseSt = cap(); pend = false; histBtns(); }, 450);
+    histBtns();
+  }
+  function settle() { if (pend) { clearTimeout(histT); baseSt = cap(); pend = false; } }
+  function restore(str) {
+    const d = JSON.parse(str);
+    applyDraft(d);
+    if (Array.isArray(d.out)) {
+      const used = new Set(S.pages.flat()), have = new Set(S.photos.map((p) => p.id));
+      const keep = d.out.filter((id) => have.has(id) && !used.has(id));
+      const ks = new Set(keep);
+      S.out = [...keep, ...S.out.filter((id) => !ks.has(id))];
+    }
+    const g = $('[data-gap]'); if (g && d.cfg && d.cfg.gapPx !== undefined) g.value = d.cfg.gapPx;
+    S.sel = null; S.multi = []; S.edit = null;
+    baseSt = str; render(); saveRaw(); histBtns(); if (typeof defState === 'function') defState();
+  }
+  function undo() { settle(); if (!hist.length) return; fut.push(baseSt); restore(hist.pop()); status('Geri alındı.'); }
+  function redo() { settle(); if (!fut.length) return; hist.push(baseSt); restore(fut.pop()); status('Yinelendi.'); }
 
   // ── Sıralama ──
   function colorInfo(r, g, b) {
@@ -1692,6 +1727,8 @@
     if (e.key === 'Escape' && S.edit) { exitEdit(); return; }
     if (e.key === 'Escape' && (S.multi.length || S.sel)) { S.multi = []; S.sel = null; render(); return; }
     if ((e.key === 'a' || e.key === 'A') && (e.metaKey || e.ctrlKey)) { e.preventDefault(); selectAll(); return; }
+    if ((e.key === 'z' || e.key === 'Z') && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if ((e.key === 'y' || e.key === 'Y') && e.ctrlKey) { e.preventDefault(); redo(); return; }
     if (S.edit) return;
     if (e.key === 'ArrowRight') goSheet(1);
     if (e.key === 'ArrowLeft') goSheet(-1);
@@ -1806,15 +1843,18 @@
       if (!S.photos.length) status(isProj ? 'Projeye fotoğraf ekleyerek başlayın (sağ üstte "Fotoğraf ekle").' : 'Bu çiftte gösterilecek fotoğraf yok.');
       else status(`${S.photos.length} fotoğraf${S.set === 'duzenli' ? ' (tüm düzenlenmişler)' : ''}.${withTime ? '' : ' Çekim saati bilgisi bulunamadı; dosya adına göre sıralanır.'}${S.pages.some((l) => l.length) ? '' : ' "Otomatik diz" ile başlayın.'}`);
       $('[data-save]').textContent = d && !switching ? 'Taslak açıldı' : '';
-      defState();
+      defState(); histReset();
     } catch { status('Fotoğraflar alınamadı. Sayfayı yenileyin.'); }
   }
+  const undoBtn = $('[data-undo]'), redoBtn = $('[data-redo]');
+  if (undoBtn) undoBtn.addEventListener('click', undo);
+  if (redoBtn) redoBtn.addEventListener('click', redo);
   const psBtn = $('[data-ps]');
   if (psBtn) psBtn.addEventListener('click', sendToPs);
   document.addEventListener('keydown', (e) => { if ((e.key === 'e' || e.key === 'E') && !e.metaKey && !e.ctrlKey && !(e.target.closest && e.target.closest('input,select,textarea')) && S.sel) { e.preventDefault(); sendToPs(); } });
   const poolBtn = $('[data-pool-toggle]');
   if (poolBtn) poolBtn.addEventListener('click', () => { const box = $('[data-pool]'); box.hidden = !box.hidden; poolBtn.setAttribute('aria-expanded', String(!box.hidden)); renderPool(); });
   if (!byId('sortMode').value) byId('sortMode').value = 'time';
-  if (local) { render(); status('Cihazınızdan fotoğraf ekleyin ya da yukarıdan bir çift seçin.'); }
+  if (local) { render(); histReset(); status('Cihazınızdan fotoğraf ekleyin ya da yukarıdan bir çift seçin.'); }
   else { load('', false).then(() => psPoll()); }
 }());

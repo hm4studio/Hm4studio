@@ -34,6 +34,21 @@
   });
   apply();
 
+  // Bağımsız projeyi listeden sil
+  grid && grid.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!window.confirm(`“${b.dataset.dname}” projesi ve yüklenen fotoğraf kopyaları silinsin mi? Bu geri alınamaz.`)) return;
+    b.disabled = true;
+    try {
+      const r = await fetch(`/admin/projeler/${b.dataset.del}/sil`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `csrf=${encodeURIComponent(csrf)}`, redirect: 'manual' });
+      if (!(r.ok || r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400))) throw new Error();
+      const card = b.closest('.al-card'); const i = cards.indexOf(card); if (i >= 0) cards.splice(i, 1);
+      card.remove(); apply();
+    } catch { b.disabled = false; window.alert('Proje silinemedi. Sayfayı yenileyip tekrar deneyin.'); }
+  });
+
   // Yeni albüm
   const dlg = document.querySelector('[data-dlg]');
   const err = dlg.querySelector('[data-err]');

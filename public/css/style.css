@@ -4175,3 +4175,14 @@ button.al-starter { background: #fff; font: inherit; text-align: left; cursor: p
 .album-unlock__lim { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--ink-2); }
 .album-unlock__lim span { color: var(--muted); }
 .album-unlock__lim input { width: 68px; padding: 6px 8px; font: inherit; text-align: center; border: 1px solid var(--line, #d9d4cc); border-radius: 8px; background: #fff; }
+.al-row__r { display: inline-flex; align-items: center; gap: 6px; }
+.al-del { display: inline-grid; place-items: center; width: 30px; height: 30px; margin: -6px -6px -6px 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.al-del svg { width: 17px; height: 17px; }
+.al-del:hover, .al-del:focus-visible { background: #fbeaea; color: #b3261e; }
+.dz-hist { display: inline-flex; }
+.dz-hist__b { gap: 6px; }
+.dz-hist__b svg { width: 16px; height: 16px; }
+.dz-hist__b:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.dz-hist__b:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+.dz-hist__b:disabled { opacity: .4; cursor: default; }
+@media (max-width: 599px) { .dz-hist__b span { display: none; } }

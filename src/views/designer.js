@@ -19,6 +19,7 @@ function designerPage(c, { selected: couple = null, project = null, couples = []
       </div>
       <div class="dz-head__act">
         <span class="dz-save muted" data-save aria-live="polite"></span>
+        <span class="dz-hist" role="group" aria-label="Geçmiş"><button type="button" class="btn btn--outline btn--sm dz-hist__b" data-undo disabled title="Geri al (⌘Z / Ctrl+Z)" aria-label="Geri al">${icon('undo')}<span>Geri al</span></button><button type="button" class="btn btn--outline btn--sm dz-hist__b" data-redo disabled title="Yinele (⇧⌘Z / Ctrl+Y)" aria-label="Yinele">${icon('redo')}</button></span>
         ${couple ? h`<a class="btn btn--text btn--sm" href="/admin/photoshop">Photoshop bağlantısı</a>` : ''}
         <button type="button" class="btn btn--outline btn--sm" data-toggle-settings aria-expanded="false" aria-controls="dz-settings">${icon('settings')}Ayarlar</button>
         <button type="button" class="btn btn--primary btn--sm" data-auto>${icon('sparkle')}Otomatik diz</button>
@@ -131,7 +132,7 @@ function designerPage(c, { selected: couple = null, project = null, couples = []
       </div>
     </div>
   </div>`;
-  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=24'] });
+  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=25'] });
 }
 
 module.exports = { designerPage };

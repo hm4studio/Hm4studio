@@ -37,7 +37,7 @@ function card(it) {
       <span class="al-meta">${meta}</span>
       ${it.choice ? h`<span class="al-choice">${icon('book')}${it.choice}</span>` : ''}
       ${pct ? h`<span class="al-bar"><i data-pct="${pct}"></i></span>` : ''}
-      <span class="al-row"><span>${it.note}</span><span class="muted">${when(it.at)}</span></span>
+      <span class="al-row"><span>${it.note}</span><span class="al-row__r"><span class="muted">${when(it.at)}</span>${it.kind === 'proje' ? h`<button type="button" class="al-del" data-del="${it.id}" data-dname="${it.name}" title="Projeyi sil" aria-label="${it.name} projesini sil">${icon('trash')}</button>` : ''}</span></span>
     </span>
   </a>`;
 }
@@ -95,7 +95,7 @@ function albumsPage(c, { items, starters = [], csrf, demoAdmin }) {
       </div>
     </form>
   </dialog>`;
-  return panelLayout(c, { title: 'Albümler', csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('album', demoAdmin), body, scripts: ['/js/albums.js?v=1'] });
+  return panelLayout(c, { title: 'Albümler', csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('album', demoAdmin), body, scripts: ['/js/albums.js?v=2'] });
 }
 
 module.exports = { albumsPage, when };
