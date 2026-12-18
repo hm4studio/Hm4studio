@@ -848,7 +848,7 @@ function register(router) {
   router.get('/admin/rapor', (req, res, { query }) => {
     if (!requireAdmin(req, res)) return;
     const y = Number(query.get('yil')) || Number(today().slice(0, 4));
-    html(res, views.report(getContent(), { staff: require('../staff').overview(getContent().appointments?.eventTypes || [], y), year: y, events: db.allEvents(), payments: db.allPayments(), couples: db.listCouples(), csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req) }));
+    html(res, views.report(getContent(), { albumcu: require('../albumcu').overview(y), staff: require('../staff').overview(getContent().appointments?.eventTypes || [], y), year: y, events: db.allEvents(), payments: db.allPayments(), couples: db.listCouples(), csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req) }));
   });
 
   // Etkinlik satırları → Excel'de açılan CSV (her etkinlik bir satır)

@@ -21,6 +21,7 @@ require('./src/routes/reminders').register(router);
 require('./src/routes/prebook').register(router);
 require('./src/routes/tasks').register(router);
 require('./src/routes/orders').register(router);
+require('./src/routes/albumcu').register(router);
 require('./src/routes/designer').register(router);
 require('./src/routes/katalog').register(router);
 require('./src/routes/photoshop').register(router);

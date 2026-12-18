@@ -7,11 +7,12 @@ const { formatDate } = require('./panel');
 const orders = require('../orders');
 
 const trDate = (iso) => (iso ? new Date(`${String(iso).replace(' ', 'T')}Z`).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const tag = (st) => h`<span class="otag otag--${st.tone}">${st.label}</span>`;
 const layout = (c, { title, csrf, demoAdmin, body, active = 'orders', scripts = [] }) => panelLayout(c, { title, csrf, nav: admin.adminNav(active, csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts });
 
 // Çiftler | Siparişler geçişi (telefonda alt menü 5 sekmede kalsın diye)
-const seg = (on) => h`<nav class="oseg" aria-label="Çiftler ve siparişler"><a href="/admin/ciftler"${on === 'list' ? raw(' aria-current="page"') : ''}>Çiftler</a><a href="/admin/siparisler"${on === 'orders' ? raw(' aria-current="page"') : ''}>Albüm siparişleri</a></nav>`;
+const seg = (on) => h`<nav class="oseg" aria-label="Çiftler ve siparişler"><a href="/admin/ciftler"${on === 'list' ? raw(' aria-current="page"') : ''}>Çiftler</a><a href="/admin/siparisler"${on === 'orders' ? raw(' aria-current="page"') : ''}>Albüm siparişleri</a><a href="/admin/albumcu"${on === 'albumcu' ? raw(' aria-current="page"') : ''}>Albümcü cari</a></nav>`;
 
 const GROUPS = [
   ['tamamla', 'Siparişi tamamlanacak', 'Albüm tasarımını onayladılar; formu doldurup çifte gönderin.'],
@@ -33,7 +34,7 @@ function listPage(c, { rows, csrf, flash: f, demoAdmin }) {
       <span class="av av--alb" aria-hidden="true">${admin.initials(r.couple.name)}</span>
       <a class="orow__m" href="/admin/ciftler/${r.couple.id}/siparis"><b>${r.couple.name}</b><span>${sum || 'Henüz seçim yok'}${r.st.key === 'degisiklik' && o.change_note ? h` · “${o.change_note}”` : ''}</span></a>
       ${tag(r.st)}
-      ${r.st.key === 'lab-bekliyor' || r.st.key === 'lab' ? h`<form method="post" action="/admin/ciftler/${r.couple.id}/siparis/durum" class="inline-form">${admin.csrfField(csrf)}<input type="hidden" name="alan" value="${r.st.key === 'lab' ? 'geldi' : 'lab'}"><input type="hidden" name="back" value="/admin/siparisler"><button class="btn btn--outline btn--sm" type="submit">${icon('check')}${r.st.key === 'lab' ? 'Geldi' : 'Laba gönderildi'}</button></form>`
+      ${r.st.key === 'lab-bekliyor' || r.st.key === 'lab' ? h`<form method="post" action="/admin/ciftler/${r.couple.id}/siparis/durum" class="inline-form"${r.st.key === 'lab' ? '' : raw(` data-ac-lab data-sub="${String(r.couple.name).replace(/[&<>"]/g, (ch) => ESC[ch])}${sum ? ` · ${sum.replace(/[&<>"]/g, (ch) => ESC[ch])}` : ''}"`)}>${admin.csrfField(csrf)}<input type="hidden" name="alan" value="${r.st.key === 'lab' ? 'geldi' : 'lab'}"><input type="hidden" name="back" value="/admin/siparisler">${r.st.key === 'lab' ? '' : raw(`<input type="hidden" name="tutar"><input type="hidden" name="tutar_not">`)}<button class="btn btn--outline btn--sm" type="submit">${icon('check')}${r.st.key === 'lab' ? 'Geldi' : 'Laba gönderildi'}</button></form>`
         : h`<a class="btn ${['tamamla', 'degisiklik'].includes(r.st.key) ? 'btn--primary' : 'btn--outline'} btn--sm" href="/admin/ciftler/${r.couple.id}/siparis">${act}</a>`}
     </li>`;
   };
@@ -56,8 +57,9 @@ function listPage(c, { rows, csrf, flash: f, demoAdmin }) {
       return key === 'geldi' ? h`<details class="tasks__done"><summary>${title} (${list.length})</summary>${body}</details>`
         : h`<section class="tasks__grp${['tamamla', 'degisiklik'].includes(key) ? ' is-late' : ''}"><p class="tasks__h">${title}<span>${list.length}</span></p>${note ? h`<p class="muted ogrp__note">${note}</p>` : ''}${body}</section>`;
     }) : h`<p class="sec-empty">Henüz sipariş yok. Randevu formundaki “Albüm siparişi” bölümünden ya da çift albüm tasarımını onaylayınca burada görünür.</p>`}
-  </div>`;
-  return layout(c, { title: 'Albüm siparişleri', csrf, demoAdmin, body });
+  </div>
+  ${require('./albumcu').labDialog()}`;
+  return layout(c, { title: 'Albüm siparişleri', csrf, demoAdmin, body, scripts: ['/js/albumcu.js?v=1'] });
 }
 
 // Beş alan: liste ayarlardan gelir
@@ -111,7 +113,7 @@ function formPage(c, { couple, order, pages, options, csrf, flash: f, demoAdmin 
         ${locked ? h`<section class="ocard">
           <h2 class="ocard__t">Lab</h2>
           <div class="olab">
-            <form method="post" action="/admin/ciftler/${couple.id}/siparis/durum" class="inline-form">${admin.csrfField(csrf)}<input type="hidden" name="alan" value="lab"><button class="btn ${order.lab_at ? 'btn--primary' : 'btn--outline'} btn--sm" type="submit">${icon('check')}Laba gönderildi${order.lab_at ? ` · ${trDate(order.lab_at)}` : ''}</button></form>
+            <form method="post" action="/admin/ciftler/${couple.id}/siparis/durum" class="inline-form"${order.lab_at ? '' : raw(` data-ac-lab data-sub="${String(couple.name).replace(/[&<>"]/g, (ch) => ESC[ch])} · ${orders.summary(order).replace(/[&<>"]/g, (ch) => ESC[ch])}"`)}>${admin.csrfField(csrf)}<input type="hidden" name="alan" value="lab"><input type="hidden" name="tutar"><input type="hidden" name="tutar_not"><button class="btn ${order.lab_at ? 'btn--primary' : 'btn--outline'} btn--sm" type="submit">${icon('check')}Laba gönderildi${order.lab_at ? ` · ${trDate(order.lab_at)}` : ''}</button></form>
             <form method="post" action="/admin/ciftler/${couple.id}/siparis/durum" class="inline-form">${admin.csrfField(csrf)}<input type="hidden" name="alan" value="geldi"><button class="btn ${order.arrived_at ? 'btn--primary' : 'btn--outline'} btn--sm" type="submit">${icon('check')}Albüm geldi${order.arrived_at ? ` · ${trDate(order.arrived_at)}` : ''}</button></form>
           </div>
         </section>` : ''}
@@ -131,7 +133,7 @@ function formPage(c, { couple, order, pages, options, csrf, flash: f, demoAdmin 
       </aside>
     </div>
   </div>`;
-  return layout(c, { title: `${couple.name} · albüm siparişi`, csrf, demoAdmin, body, scripts: ['/js/dashboard.js?v=22'] });
+  return layout(c, { title: `${couple.name} · albüm siparişi`, csrf, demoAdmin, body: h`${body}${require('./albumcu').labDialog()}`, scripts: ['/js/dashboard.js?v=22', '/js/albumcu.js?v=1'] });
 }
 
 function optionsPage(c, { options, csrf, flash: f, demoAdmin }) {
@@ -185,7 +187,7 @@ function doc(c, { couple, order, back }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Albüm siparişi ${orders.orderNo(order)} — ${couple.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=121">
+<link rel="stylesheet" href="/css/style.css?v=124">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>

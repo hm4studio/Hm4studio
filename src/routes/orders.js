@@ -75,6 +75,13 @@ function register(router) {
     const col = form.alan === 'geldi' ? 'arrived_at' : 'lab_at';
     db.setOrderStamp(couple.id, col, !o[col]);
     if (col === 'arrived_at' && !o.arrived_at && !o.lab_at) db.setOrderStamp(couple.id, 'lab_at', true);
+    // Albümcü cari: laba gönderirken yazılan tutar borç olur; gönderim geri alınırsa kayıt da silinir
+    if (col === 'lab_at') {
+      const ac = require('./albumcu');
+      const amount = Math.round(Number(String(form.tutar || '').replace(/[^\d]/g, '')) || 0);
+      if (!o.lab_at && amount > 0) ac.addAlbumFor(couple.id, amount, String(form.tutar_not || '').trim().slice(0, 120));
+      if (o.lab_at) { const prev = db.albumcuOfCouple(couple.id); if (prev) db.deleteAlbumcu(prev.id); }
+    }
     redirect(res, /^\/admin[\w/-]*$/.test(String(form.back || '')) ? form.back : `/admin/ciftler/${couple.id}/siparis`);
   });
   router.get('/admin/ciftler/:id/siparis/belge', (req, res, { params }) => {

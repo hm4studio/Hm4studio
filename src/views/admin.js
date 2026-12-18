@@ -967,7 +967,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=121">
+<link rel="stylesheet" href="/css/style.css?v=124">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1009,7 +1009,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 }
 
 // Aylık rapor: etkinlik sayısı, ciro ve alınan (ikisi de etkinlik ayına göre), müşteri kaynakları
-function report(c, { staff = null, year, events, payments, couples, csrf, demoAdmin }) {
+function report(c, { staff = null, albumcu = null, year, events, payments, couples, csrf, demoAdmin }) {
   // Ciro indirim düşülerek: çiftin indirimi etkinliklerine fiyatları oranında dağıtılır
   const kOf = new Map(couples.map((k) => [k.id, k]));
   const net = (e) => { const k = kOf.get(e.couple_id); return k && k.discount && k.gross ? Math.round(e.price * (k.total / k.gross)) : e.price; };
@@ -1071,6 +1071,8 @@ function report(c, { staff = null, year, events, payments, couples, csrf, demoAd
         </li>`)}</ul>
     </section>
 
+    ${albumcu ? require('./albumcu').reportSection(albumcu, { year, revenue: tot.revenue }) : ''}
+
     ${staff ? (() => {
       const maxM = Math.max(1, ...months.map((m, i) => Math.max(m.revenue, staff.months[i])));
       const people = staff.people.filter((p) => p.yearAmount || p.balance);
@@ -1117,8 +1119,9 @@ function report(c, { staff = null, year, events, payments, couples, csrf, demoAd
         ${types.size ? h`<ul class="plain-stats">${[...types.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => h`<li><span>${t}</span><strong>${n}</strong></li>`)}</ul>` : h`<p class="muted">Bu yıl kayıt yok.</p>`}
       </section>
     </div>
-  </div>`;
-  return panelLayout(c, { title: `Rapor ${year}`, csrf, nav: adminNav('report', csrf, demoAdmin), home: '/admin', tabs: adminTabs('report', demoAdmin), body });
+  </div>
+  ${albumcu ? require('./albumcu').dialogs(csrf, `/admin/rapor?yil=${year}#albumcu`) : ''}`;
+  return panelLayout(c, { title: `Rapor ${year}`, csrf, nav: adminNav('report', csrf, demoAdmin), home: '/admin', tabs: adminTabs('report', demoAdmin), body, scripts: albumcu ? ['/js/albumcu.js?v=1'] : [] });
 }
 
 // Hediye kuponları: bu çiftin kuponları, kuponla gelenler, borçlu olunan teşekkür hediyeleri
@@ -1145,7 +1148,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=121"></head>
+  <link rel="stylesheet" href="/css/style.css?v=124"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">

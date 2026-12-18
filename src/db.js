@@ -527,6 +527,22 @@ CREATE TABLE IF NOT EXISTS project_photos (
 );
 CREATE INDEX IF NOT EXISTS project_photos_p ON project_photos(project_id);`);
 
+// Albümcü cari: laba giden albümler borç, yapılan ödemeler alacak; "devir" ilk kurulumdaki açık bakiye
+db.exec(`
+CREATE TABLE IF NOT EXISTS albumcu (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  couple_id INTEGER REFERENCES couples(id) ON DELETE SET NULL,
+  label TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '',
+  amount INTEGER NOT NULL DEFAULT 0,
+  on_date TEXT NOT NULL,
+  method TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS albumcu_c ON albumcu(couple_id);`);
+
 // Fotoğraflar dosya adındaki seri numarasına göre sıralanır (DSC09998, DSC09999, DSC10000…);
 // yükleme aynı anda birkaç dosyayla yapıldığından yükleme sırası karışık olabilir.
 const serialCmp = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
@@ -776,6 +792,16 @@ module.exports = {
   renameProject: (id, name) => q('UPDATE album_projects SET name = ? WHERE id = ?').run(name, id),
   setProjectDraft: (id, json) => q("UPDATE album_projects SET draft = ?, draft_at = datetime('now') WHERE id = ?").run(json || null, id),
   deleteProject: (id) => q('DELETE FROM album_projects WHERE id = ?').run(id),
+  listAlbumcu: () => q('SELECT * FROM albumcu ORDER BY on_date, id').all(),
+  getAlbumcu: (id) => q('SELECT * FROM albumcu WHERE id = ?').get(id) || null,
+  albumcuOfCouple: (cid) => q("SELECT * FROM albumcu WHERE couple_id = ? AND kind = 'album' ORDER BY id DESC").get(cid) || null,
+  addAlbumcu: (x) => Number(q('INSERT INTO albumcu(kind, couple_id, label, detail, amount, on_date, method, note) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(x.kind, x.coupleId || null, x.label || '', x.detail || '', x.amount || 0, x.onDate, x.method || '', x.note || '').lastInsertRowid),
+  updateAlbumcu: (id, x) => q('UPDATE albumcu SET label = ?, detail = ?, amount = ?, on_date = ?, method = ?, note = ? WHERE id = ?').run(x.label || '', x.detail || '', x.amount || 0, x.onDate, x.method || '', x.note || '', id),
+  deleteAlbumcu: (id) => q('DELETE FROM albumcu WHERE id = ?').run(id),
+  // Labda olup tutarı girilmemiş siparişler
+  albumcuPending: () => q(`SELECT o.*, c.name AS couple_name FROM album_orders o JOIN couples c ON c.id = o.couple_id
+    WHERE o.lab_at IS NOT NULL AND o.arrived_at IS NULL AND NOT EXISTS (SELECT 1 FROM albumcu a WHERE a.couple_id = o.couple_id AND a.kind = 'album') ORDER BY o.lab_at`).all(),
   listProjectPhotos: (projectId) => q('SELECT * FROM project_photos WHERE project_id = ? ORDER BY id').all(projectId),
   getProjectPhoto: (id) => q('SELECT * FROM project_photos WHERE id = ?').get(id) || null,
   projectPhotoByUploadKey: (projectId, key) => q('SELECT id FROM project_photos WHERE project_id = ? AND upload_key = ?').get(projectId, key) || null,
@@ -947,7 +973,7 @@ module.exports = {
 
   // ── Demo sıfırlama: görüşler ve gerçek admin hesapları korunur ──
   resetDemoData: () => db.exec(`
-    DELETE FROM contracts; DELETE FROM push_subs WHERE kind = 'couple'; DELETE FROM favorites; DELETE FROM ps_jobs; DELETE FROM photo_versions; DELETE FROM orig_purge; DELETE FROM photos; DELETE FROM videos; DELETE FROM event_team; DELETE FROM staff_payments; DELETE FROM staff_archive; DELETE FROM team_rates; DELETE FROM team; DELETE FROM packages; DELETE FROM events; DELETE FROM payments; DELETE FROM couples; DELETE FROM portfolio; DELETE FROM leads; DELETE FROM notifications; DELETE FROM activity; DELETE FROM project_photos; DELETE FROM album_projects;
+    DELETE FROM contracts; DELETE FROM push_subs WHERE kind = 'couple'; DELETE FROM favorites; DELETE FROM ps_jobs; DELETE FROM photo_versions; DELETE FROM orig_purge; DELETE FROM photos; DELETE FROM videos; DELETE FROM event_team; DELETE FROM staff_payments; DELETE FROM staff_archive; DELETE FROM team_rates; DELETE FROM team; DELETE FROM packages; DELETE FROM events; DELETE FROM payments; DELETE FROM couples; DELETE FROM portfolio; DELETE FROM leads; DELETE FROM notifications; DELETE FROM activity; DELETE FROM project_photos; DELETE FROM album_projects; DELETE FROM albumcu;
     DELETE FROM settings WHERE key = 'hero_portfolio_id';
     DELETE FROM sessions WHERE kind = 'couple';
     DELETE FROM sessions WHERE kind = 'admin' AND user_id IN (SELECT id FROM admins WHERE username = 'demo');
