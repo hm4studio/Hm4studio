@@ -23,18 +23,33 @@ function anniversaryBase(c) {
   return (w || evs.find((e) => e.event_date === c.event_date) || {}).event_date || null;
 }
 
-function list() {
+// Çifte panelde bir iş düştüğünü haber veren mesajlar: telefon bildirimi kapalıysa WhatsApp izni olmasa da elle gönderilebilir
+const PANEL_NEWS = new Set(['sozlesme', 'fotograflar', 'albumTasarim', 'albumRevize', 'albumSiparis', 'teslim']);
+
+function list({ onlyNoPush = false } = {}) {
   const t = today();
+  const withPush = db.couplesWithPush();
   const last = getContent().stages.length - 1;
   const recent = (d, n) => Boolean(d) && daysBetween(String(d).slice(0, 10), t) <= n; // eski işler listeyi doldurmasın
   const items = [];
+  let gate = null; // çift döngüsünde: { opt, noPush }
   const add = (type, key, couple, phone, tpl, vars, to, extra = []) => {
-    if (!db.wasNotified(key)) items.push({ type, keys: [key, ...extra], couple, phone, tpl, vars, to });
+    if (db.wasNotified(key)) return;
+    let noPush = false;
+    if (gate) {
+      noPush = gate.noPush && PANEL_NEWS.has(type);
+      if (!gate.opt && !noPush) return; // WhatsApp izni yok: yalnızca bildirimi kapalı çifte panel haberleri
+      if (onlyNoPush && !noPush) return;
+    } else if (onlyNoPush) return;
+    items.push({ type, keys: [key, ...extra], couple, phone, tpl, vars, to, noPush });
   };
   const before = Number(require('./content').getWhatsapp().kurallar?.hatirlatmaGunOnce) || 3;
 
   for (const c of db.listCouples()) {
-    if (!events.canMessage(c)) continue;
+    const opt = events.canMessage(c);
+    const noPush = Boolean(c.phone) && !withPush.has(c.id);
+    if (!opt && !noPush) continue;
+    gate = { opt, noPush };
     const who = { id: c.id, name: c.name };
     const link = wa.panelLink();
     const k = db.activeContract(c.id);
@@ -69,6 +84,8 @@ function list() {
     if (c.stage >= last && recent(c.stage_changed_at, 7)) add('teslim', `teslim:${c.id}`, who, c.phone, db.videoCount(c.id) > 0 ? 'teslimVideo' : 'teslim', { ad: c.name, link });
   }
 
+  gate = null;
+
   // Ekip görevi (önümüzdeki 60 gündeki etkinlikler; görev verildiğinde bir kez)
   for (const ev of db.eventsBetween(t, addDays(t, 60))) {
     for (const m of db.eventMembers(ev.id)) {
@@ -99,11 +116,11 @@ function list() {
 
   // Günlük hatırlatmalar (plan, yorum, ekip hatırlatması) — otomasyonla aynı kurallar
   const covered = new Set(items.flatMap((x) => x.keys));
-  for (const r of dueReminders()) if (!r.keys.some((k) => covered.has(k))) items.push({ ...r, to: r.member?.name });
+  if (!onlyNoPush) for (const r of dueReminders()) if (!r.keys.some((k) => covered.has(k))) items.push({ ...r, to: r.member?.name });
 
   return items.map((x) => {
     const text = wa.templateText(x.tpl, x.vars);
-    return { type: x.type, label: LABELS[x.type] || x.type, to: x.to || x.couple?.name || '', coupleId: x.couple?.id, keys: x.keys, text, href: wa.waLink(x.phone, text), team: x.type === 'gorev' || x.type === 'ekip' || x.type === 'gorevYarin' || x.type === 'gorevYeni' };
+    return { type: x.type, label: LABELS[x.type] || x.type, noPush: x.noPush, to: x.to || x.couple?.name || '', coupleId: x.couple?.id, keys: x.keys, text, href: wa.waLink(x.phone, text), team: x.type === 'gorev' || x.type === 'ekip' || x.type === 'gorevYarin' || x.type === 'gorevYeni' };
   });
 }
 

@@ -59,7 +59,7 @@ function templateText(key, vars) {
   const t = getWhatsapp().sablonlar[key];
   return fill(t?.metin || '', vars).replace(/\n{3,}/g, '\n\n').trim();
 }
-const waLink = (phone, text) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+const waLink = (phone, text) => `https://wa.me/${normalizePhone(phone) || String(phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
 // Otomatik gönderim açık mı (n8n + Meta numarası kurulu)
 const autoSend = () => Boolean(config.n8nWebhookUrl && config.waPhoneNumberId);
 

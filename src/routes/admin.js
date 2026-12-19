@@ -117,7 +117,7 @@ function register(router) {
     // Seçimini bitirmiş, albüm tasarımı henüz gönderilmemiş çiftler
     const selections = couplesAll.filter((k) => k.album_locked && k.fav_count > 0 && !k.album_design_state && k.stage < last)
       .map((k) => ({ k, names: appt.selectionNames(db.listFavoritePhotos(k.id)) }));
-    const outbox = wa.autoSend() ? [] : require('../outbox').list();
+    const outbox = require('../outbox').list({ onlyNoPush: wa.autoSend() }); // otomatik gönderimde yalnızca bildirimi kapalı çiftler elle
     const quotes = db.listQuotes().filter((q) => q.status === 'kabul' && !q.couple_id);
     const newLeads = db.listLeads().filter((l) => l.status === 'yeni').length;
     const activity = db.listActivity(5);

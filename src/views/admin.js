@@ -388,8 +388,8 @@ function todoList(c, { couples, outbox, selections, quotes, newLeads, reminders 
       actions: h`<a class="go go--${(TAG_ICON[x.tag] || ['', 'soz'])[1]}" href="/admin/ciftler/${x.k.id}#${TAG_TAB[x.tag] || 'ozet'}" aria-label="${x.k.name} aç">${icon('right')}</a>` });
   }
   for (const x of outbox) {
-    rows.push({ grp: 'mesaj', level: 2, tag: x.team ? 'Ekip' : 'Mesaj', name: x.to, href: x.coupleId && !x.team ? `/admin/ciftler/${x.coupleId}` : '', text: x.label, outbox: x,
-      actions: h`<a class="btn btn--primary btn--sm" href="${x.href}" target="_blank" rel="noopener" data-outbox-send>${icon('whatsapp')}Gönder</a><button type="button" class="btn btn--text btn--sm" data-outbox-skip title="Göndermeden listeden kaldır">Atla</button>` });
+    rows.push({ grp: 'mesaj', level: x.noPush ? 3 : 2, tag: x.team ? 'Ekip' : 'Mesaj', name: x.to, href: x.coupleId && !x.team ? `/admin/ciftler/${x.coupleId}` : '', text: x.noPush ? `${x.label} · bildirimleri kapalı, haberi olmadı` : x.label, outbox: x,
+      actions: h`<a class="btn btn--primary btn--sm" href="${x.href}" target="_blank" rel="noopener" data-outbox-send>${icon('whatsapp')}${x.noPush ? 'WhatsApp’tan bildir' : 'Gönder'}</a><button type="button" class="btn btn--text btn--sm" data-outbox-skip title="Göndermeden listeden kaldır">Atla</button>` });
   }
   for (const { k, names } of selections) {
     rows.push({ grp: 'alb', level: 2, tag: 'Seçim', name: k.name, href: `/admin/ciftler/${k.id}#album`, text: `Albüm seçimini tamamladı (${names.length} kare). Albüm tasarımını hazırlayın.`,
@@ -557,6 +557,8 @@ function panelLoginsPage(c, { couples, year, years, csrf, demoAdmin }) {
   return panelLayout(c, { title: 'Panel girişleri', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=22'] });
 }
 
+// Bildirimi kapalı çifte gitmeyen haberin kısa adı (Bugün ekranı)
+const NOPUSH_TEXT = { albumTasarim: 'Albümü onaya gitti', albumRevize: 'Albüm değişiklikleri onaya gitti', albumSiparis: 'Albüm siparişi onaya gitti', sozlesme: 'Sözleşmesi onaya gitti', fotograflar: 'Seçim fotoğrafları yüklendi', teslim: 'Teslimatı hazır' };
 function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selections = [], quotes = [], newLeads = 0, reminders = [], prebookings = [], signed = [], disk = null, adminName = '', checks = [], orderPrompts = [], tasks = [], team = [], couples, monthEvents, upcoming, ym, csrf, flash: f, demoAdmin }) {
   const t = today();
   const tm = addDays(t, 1);
@@ -569,7 +571,8 @@ function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selectio
   const weekN = upcoming.filter((e) => e.event_date <= addDays(t, 6)).length;
   const o = c.appointments || {};
   const nChecks = checks.reduce((n, g) => n + g.items.length, 0);
-  const top = todo.filter((x) => !x.past).slice(0, 3);
+  const top = todo.filter((x) => !x.past && !x.outbox?.noPush).slice(0, 3);
+  const noPush = outbox.filter((x) => x.noPush);
   const body = h`
   <div class="container dashboard adash">
     <header class="ahead">
@@ -613,6 +616,13 @@ function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selectio
           <span class="aitem__m"><strong>${x.name}</strong><span>${x.text}</span></span>${icon('right')}</a></li>`) : h`<li><span class="aitem"><span class="aitem__av av--ok">${icon('check')}</span><span class="aitem__m"><strong>Bekleyen iş yok</strong><span>Her şey yolunda</span></span></span></li>`}
         ${nChecks ? h`<li><a class="aitem" href="#kontrol" data-open-checks><span class="aitem__av av--cek">${icon('check')}</span><span class="aitem__m"><strong>Yapıldı mı? ${nChecks} iş</strong><span>${checks.map((g) => g.coupleName).slice(0, 3).join(', ')}${checks.length > 3 ? '…' : ''}</span></span>${icon('right')}</a></li>` : ''}
       </ul>
+      ${noPush.length ? h`<section class="nopush" data-outbox data-wa-banner aria-labelledby="nopush-t">
+        <p class="nopush__h" id="nopush-t">${icon('bell')}Bildirimleri kapalı · haberleri olmadı</p>
+        <ul>${noPush.map((x) => h`<li class="nopush__i" data-outbox-item data-keys="${x.keys.join(',')}">
+          <a class="nopush__m" href="/admin/ciftler/${x.coupleId}"><strong>${x.to}</strong><span>${NOPUSH_TEXT[x.type] || x.label}</span></a>
+          <a class="btn btn--wa btn--sm" href="${x.href}" target="_blank" rel="noopener" data-outbox-send>${icon('whatsapp')}WhatsApp’tan bildir</a>
+          <button type="button" class="nopush__x" data-outbox-skip title="Bildirmeden kaldır" aria-label="Kaldır">${icon('close')}</button></li>`)}</ul>
+      </section>` : ''}
       ${signed.length ? h`<section class="signed" aria-label="Sözleşme onayları">${signed.map((k) => h`
         <div class="signed__item">
           <span class="signed__icon" aria-hidden="true">${icon('check')}</span>
@@ -975,7 +985,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=126">
+<link rel="stylesheet" href="/css/style.css?v=127">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1161,7 +1171,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=126"></head>
+  <link rel="stylesheet" href="/css/style.css?v=127"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
