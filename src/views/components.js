@@ -208,7 +208,7 @@ ${side}
 ${tabbar(tabs)}
 <script src="/js/site.js?v=15" defer></script>
 <script src="/js/pwa.js?v=3" defer></script>
-<script src="/js/geri.js?v=1" defer></script>
+<script src="/js/geri.js?v=2" defer></script>
 ${scripts.map((s) => h`<script src="${s}" defer></script>`)}
 </body>
 </html>`);

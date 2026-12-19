@@ -5,7 +5,7 @@
   const main = document.querySelector('main.panel-main');
   if (!main) return;
   const here = location.pathname.replace(/\/+$/, '') || '/';
-  const navLinks = [...document.querySelectorAll('.panel-nav a[href], .cside__nav a[href], .tabbar a[href], .oseg a[href]')];
+  const navLinks = [...document.querySelectorAll('.panel-nav a[href], .cside__nav a[href], .tabbar a[href]')];
   const roots = new Set(navLinks.map((a) => new URL(a.href, location.href).pathname.replace(/\/+$/, '') || '/'));
   if (roots.has(here) || here === '/admin' || here === '/panel') return;
 
