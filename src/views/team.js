@@ -1,0 +1,129 @@
+'use strict';
+// Ekip sekmesi: personel kartları, haftalık "kim nerede" ve kişinin kartı (sezon özeti, çekim günleri takvimi).
+const { h, raw } = require('./html');
+const { panelLayout, icon } = require('./components');
+const admin = require('./admin');
+const { displayPhone } = require('../whatsapp');
+
+const tl = (n) => `${Number(n || 0).toLocaleString('tr-TR')} ₺`;
+const AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const AYK = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const GUN = ['Pz', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'];
+const d0 = (iso) => new Date(`${iso}T12:00:00Z`);
+const iso = (d) => d.toISOString().slice(0, 10);
+const addD = (s, n) => { const d = d0(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const mondayOf = (s) => { const d = d0(s); const w = (d.getUTCDay() + 6) % 7; return addD(s, -w); };
+const shortDay = (s) => { const d = d0(s); return `${d.getUTCDate()} ${AYK[d.getUTCMonth()]} ${GUN[d.getUTCDay()]}`; };
+const stateOf = (r) => (r.done ? 'done' : r.waiting ? 'wait' : 'plan');
+
+// Bir kişinin sezon verisi (account satırlarından)
+function season(acc, year, today) {
+  const y = String(year);
+  const rows = acc.rows.filter((r) => r.event_date && r.event_date.startsWith(y)).sort((a, b) => b.event_date.localeCompare(a.event_date));
+  const done = rows.filter((r) => r.done);
+  const byType = new Map();
+  for (const r of rows) byType.set(r.event_type || 'Diğer', (byType.get(r.event_type || 'Diğer') || 0) + 1);
+  const types = [...byType.entries()].sort((a, b) => b[1] - a[1]);
+  const next = acc.rows.filter((r) => r.event_date >= today && !r.archived).sort((a, b) => a.event_date.localeCompare(b.event_date))[0] || null;
+  return { rows, count: rows.length, doneCount: done.length, openCount: rows.length - done.length, earned: done.reduce((s, r) => s + r.amount, 0), types, next };
+}
+
+// Kart şeridi: geçen 9 hafta + gelecek 5 hafta, her kutu bir hafta
+function strip(acc, today) {
+  const start = addD(mondayOf(today), -63);
+  return Array.from({ length: 14 }, (_, i) => {
+    const a = addD(start, i * 7), b = addD(a, 6);
+    const ws = acc.rows.filter((r) => r.event_date >= a && r.event_date <= b);
+    const cls = ws.some((r) => r.done) ? 'is-b' : ws.length ? 'is-p' : '';
+    return { cls, title: `${shortDay(a)} haftası${ws.length ? ` · ${ws.length} çekim` : ''}`, now: today >= a && today <= b };
+  });
+}
+
+function seasonSelect(years, year, base) {
+  return h`<form method="get" action="${base}" class="tm-year"><select name="sezon" aria-label="Sezon" data-autosubmit>${years.map((y) => h`<option value="${y}"${String(y) === String(year) ? raw(' selected') : ''}>${y} sezonu</option>`)}</select><noscript><button class="btn btn--outline btn--sm">Göster</button></noscript></form>`;
+}
+
+function gridPage(c, { people, week, year, years, today, csrf, flash: f, demoAdmin }) {
+  const days = Array.from({ length: 7 }, (_, i) => addD(week.start, i));
+  const body = h`
+  <div class="container tm" data-tm>
+    <div class="tm-h"><div><h1 class="page-title">Ekip</h1><p class="muted">${people.filter((p) => p.m.active).length} kişi · ${year} sezonu</p></div>
+      <div class="tm-acts">${seasonSelect(years, year, '/admin/ekip')}<a class="btn btn--primary btn--sm" href="/admin/ekip?yeni=1">${icon('plus')}Personel ekle</a></div></div>
+    ${admin.flashBlock(f)}
+    ${people.length ? h`<div class="tm-g">${people.map((p) => h`
+      <a class="tm-c${p.m.active ? '' : ' is-off'}" href="/admin/ekip/${p.m.id}${String(year) !== today.slice(0, 4) ? `?sezon=${year}` : ''}">
+        <div class="tm-t"><span class="tm-av" aria-hidden="true">${admin.initials(p.m.name)}</span><div><b>${p.m.name}</b><span>${p.m.role || 'Personel'}${p.m.active ? '' : ' · pasif'}</span></div>
+          ${p.balance > 0 ? h`<em class="is-due">${tl(p.balance)} ödenecek</em>` : p.balance < 0 ? h`<em>${tl(-p.balance)} avans</em>` : h`<em>hesap kapalı</em>`}</div>
+        <div class="tm-s"><div><b>${p.s.count}</b><span>çekim</span></div><div><b>${p.s.types[0] ? p.s.types[0][1] : 0}</b><span>${p.s.types[0] ? p.s.types[0][0].toLocaleLowerCase('tr-TR') : 'çekim türü'}</span></div><div><b>${tl(p.s.earned)}</b><span>hakediş</span></div></div>
+        <div class="tm-strip" aria-label="Son haftalar">${p.strip.map((w) => h`<i class="${w.cls}${w.now ? ' is-now' : ''}" title="${w.title}"></i>`)}</div>
+        <p class="tm-n">${p.s.next ? h`Sıradaki: <b>${shortDay(p.s.next.event_date)}</b> · ${p.s.next.couple_name} · ${p.s.next.event_type || 'Etkinlik'}` : h`<span class="muted">Planlı çekimi yok</span>`}</p>
+      </a>`)}</div>` : h`<div class="tm-empty"><p>Henüz personel eklenmedi.</p><a class="btn btn--primary" href="/admin/ekip?yeni=1">${icon('plus')}Personel ekle</a></div>`}
+
+    <section class="tm-w" aria-labelledby="tm-w-t">
+      <div class="tm-wh"><h2 id="tm-w-t">${week.offset === 0 ? 'Bu hafta' : week.offset === 1 ? 'Gelecek hafta' : `${shortDay(week.start)} haftası`} kim nerede</h2>
+        <div class="tm-wn"><a class="cal__btn" href="/admin/ekip?hafta=${week.offset - 1}${String(year) !== today.slice(0, 4) ? `&sezon=${year}` : ''}" aria-label="Önceki hafta">${icon('left')}</a>${week.offset ? h`<a class="tm-today" href="/admin/ekip">Bugün</a>` : ''}<a class="cal__btn" href="/admin/ekip?hafta=${week.offset + 1}${String(year) !== today.slice(0, 4) ? `&sezon=${year}` : ''}" aria-label="Sonraki hafta">${icon('right')}</a></div></div>
+      <div class="tm-wk">${days.map((d) => { const evs = week.events.filter((e) => e.event_date === d); return h`
+        <div class="tm-d${evs.length ? ' on' : ''}${d === today ? ' today' : ''}"><span>${GUN[d0(d).getUTCDay()]} ${d0(d).getUTCDate()}</span>
+          ${evs.map((e) => h`<a class="tm-e" href="/admin/ciftler/${e.couple_id}"><span class="tm-avs">${e.members.length ? e.members.map((m) => h`<b title="${m.name}">${admin.initials(m.name)}</b>`) : h`<b class="none" title="Ekip atanmadı">?</b>`}</span>${e.couple_name} · ${e.event_type || 'Etkinlik'}${e.start_time ? ` · ${e.start_time}` : ''}</a>`)}</div>`; })}</div>
+      ${week.events.length ? '' : h`<p class="muted tm-none">Bu hafta çekim yok.</p>`}
+    </section>
+  </div>`;
+  return panelLayout(c, { title: 'Ekip', csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=1'] });
+}
+
+// Kişinin kartı: sezon özeti, çekim günleri, liste, türler
+function cardPage(c, { member, acc, year, years, today, csrf, flash: f, demoAdmin }) {
+  const s = season(acc, year, today);
+  const busy = new Map();
+  for (const r of acc.rows) if (r.event_date) busy.set(r.event_date, [...(busy.get(r.event_date) || []), r]);
+  // Takvim: sezonda çekimi olan aylar (yoksa içinde bulunulan ay), en fazla 12
+  let months = [...new Set(s.rows.map((r) => r.event_date.slice(0, 7)))].sort();
+  if (!months.length) months = [String(year) === today.slice(0, 4) ? today.slice(0, 7) : `${year}-01`];
+  const monthGrid = (ym) => {
+    const [yy, mm] = ym.split('-').map(Number);
+    const first = new Date(Date.UTC(yy, mm - 1, 1));
+    const lead = (first.getUTCDay() + 6) % 7;
+    const n = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+    const cells = [...Array(lead).fill(null), ...Array.from({ length: n }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`)];
+    return h`<div class="tm-m"><p>${AY[mm - 1]} ${yy}</p><div class="tm-cal">${['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'].map((x) => h`<s>${x}</s>`)}${cells.map((d) => {
+      if (!d) return h`<i></i>`;
+      const rs = busy.get(d);
+      const cls = rs ? (rs.some((r) => r.done) ? 'b' : rs.some((r) => r.waiting) ? 'w' : 'p') : '';
+      return rs ? h`<a class="${cls}${d === today ? ' today' : ''}" href="/admin/ciftler/${rs[0].couple_id || ''}" title="${rs.map((r) => `${r.couple_name} · ${r.event_type || 'Etkinlik'}`).join(', ')}">${Number(d.slice(8))}</a>` : h`<i class="${d === today ? 'today' : ''}">${Number(d.slice(8))}</i>`;
+    })}</div></div>`;
+  };
+  const maxT = Math.max(1, ...s.types.map((x) => x[1]));
+  const qs = String(year) !== today.slice(0, 4) ? `?sezon=${year}` : '';
+  const body = h`
+  <div class="container tm tmk">
+    <a class="back-link" href="/admin/ekip">${icon('left')}Ekip</a>
+    <div class="tmk-top"><span class="tm-av tm-av--lg" aria-hidden="true">${admin.initials(member.name)}</span>
+      <div class="tmk-who"><h1 class="page-title">${member.name}</h1><p class="muted">${[member.role || 'Personel', member.phone ? displayPhone(member.phone) : '', member.active ? '' : 'pasif'].filter(Boolean).join(' · ')}</p>
+        ${member.notes ? h`<p class="tmk-notes">${member.notes}</p>` : ''}</div>
+      <div class="tm-acts">${member.phone ? h`<a class="btn btn--wa btn--sm" href="https://wa.me/${member.phone}" target="_blank" rel="noopener">${icon('whatsapp')}WhatsApp</a>` : ''}<a class="btn btn--outline btn--sm" href="/admin/ekip?duzenle=${member.id}">Düzenle</a></div></div>
+    ${admin.flashBlock(f)}
+    <div class="tm-seg"><nav class="ac-chips" aria-label="Personel"><a href="/admin/ekip/${member.id}${qs}" aria-current="page">Kart</a><a href="/admin/ekip/${member.id}/hesap">Hesap${acc.balance > 0 ? h` <b class="tm-due">${tl(acc.balance)}</b>` : ''}</a></nav>${seasonSelect(years, year, `/admin/ekip/${member.id}`)}</div>
+    <div class="ac-k ac-k--4 tm-k">
+      <div><small>${year} sezonu çekim</small><b>${s.count}</b><i>${s.doneCount} yapıldı${s.openCount ? ` · ${s.openCount} planlı` : ''}</i></div>
+      <div><small>${year} hakediş</small><b>${tl(s.earned)}</b><i>${acc.balance > 0 ? `şu an ödenecek ${tl(acc.balance)}` : acc.balance < 0 ? `${tl(-acc.balance)} avans` : 'hesap kapalı'}</i></div>
+      <div><small>En çok</small><b>${s.types[0] ? s.types[0][0] : '—'}</b><i>${s.types.map(([t, n]) => `${n} ${t.toLocaleLowerCase('tr-TR')}`).join(' · ') || 'bu sezon çekim yok'}</i></div>
+      <div><small>Sıradaki çekim</small><b>${s.next ? shortDay(s.next.event_date).split(' ').slice(0, 2).join(' ') : '—'}</b><i>${s.next ? `${s.next.couple_name} · ${s.next.event_type || 'Etkinlik'}` : 'planlı çekimi yok'}</i></div>
+    </div>
+    ${acc.owed.length && acc.balance > 0 ? h`<section class="tmk-box tmk-owed" aria-labelledby="tmk-o-t"><div class="tmk-oh"><h2 id="tmk-o-t">Ona borcun: <b>${tl(acc.balance)}</b> <span class="muted">· şu çekimlerden</span></h2><a class="btn btn--outline btn--sm" href="/admin/ekip/${member.id}/hesap">Ödeme yap</a></div>
+      <ul class="tmk-l">${acc.owed.map((r) => h`<li class="is-owed"><b>${shortDay(r.event_date)} ${r.event_date.slice(0, 4) !== today.slice(0, 4) ? r.event_date.slice(0, 4) : ''}</b><span>${r.couple_name} · ${r.event_type || 'Etkinlik'}${r.partial ? ` · kısmen ödendi (${tl(r.amount - r.left)} / ${tl(r.amount)})` : ''}</span><em>${tl(r.left)}</em></li>`)}</ul></section>` : ''}
+    <div class="tmk-two">
+      <section class="tmk-box" aria-labelledby="tmk-cal-t"><h2 id="tmk-cal-t">Çekim günleri</h2>
+        <p class="tm-lg"><span class="b"></span>yapıldı <span class="w"></span>onay bekliyor <span class="p"></span>planlı</p>
+        <div class="tmk-cals">${months.slice(-12).map(monthGrid)}</div></section>
+      <section class="tmk-box" aria-labelledby="tmk-l-t"><h2 id="tmk-l-t">Çekimler <span class="muted">· ${year}</span></h2>
+        ${s.rows.length ? h`<ul class="tmk-l">${s.rows.map((r) => h`<li class="is-${stateOf(r)}"><b>${shortDay(r.event_date)}</b>
+          <span>${r.archived ? r.couple_name : h`<a href="/admin/ciftler/${r.couple_id}">${r.couple_name}</a>`} · ${r.event_type || 'Etkinlik'}</span>
+          <em>${r.done ? tl(r.amount) : r.waiting ? 'onay bekliyor' : 'planlı'}</em></li>`)}</ul>` : h`<p class="muted">Bu sezon çekim yok.</p>`}
+        ${s.types.length ? h`<h2 class="tmk-sub">Türlere göre</h2><ul class="tmk-t">${s.types.map(([t, n]) => h`<li><span>${t}</span><i data-w="${Math.round((n / maxT) * 100)}"></i><b>${n}</b></li>`)}</ul>` : ''}
+      </section>
+    </div>
+  </div>`;
+  return panelLayout(c, { title: `${member.name} · Ekip`, csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=1'] });
+}
+
+module.exports = { gridPage, cardPage, season, strip, mondayOf, addD };

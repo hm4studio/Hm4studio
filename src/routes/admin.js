@@ -378,8 +378,26 @@ function register(router) {
     };
   }
 
+  // Ekip sekmesi: personel kartları + haftalık "kim nerede"; ?duzenle= / ?yeni=1 ekleme-düzenleme formu
+  const seasonYears = (rows, cur) => [...new Set([cur, ...rows.map((r) => (r.event_date || '').slice(0, 4)).filter(Boolean)])].sort().reverse();
   router.get('/admin/ekip', (req, res, { query }) => {
     if (!requireAdmin(req, res)) return;
+    if (!query.get('duzenle') && !query.get('yeni')) {
+      const staff = require('../staff');
+      const tv = require('../views/team');
+      const types = getContent().appointments?.eventTypes || [];
+      const t = today();
+      const cur = t.slice(0, 4);
+      const year = /^\d{4}$/.test(query.get('sezon') || '') ? query.get('sezon') : cur;
+      const team = db.listTeam();
+      const accs = team.map((m) => ({ m, acc: staff.account(m.id, types) }));
+      const people = accs.map(({ m, acc }) => ({ m, balance: acc.balance, s: tv.season(acc, year, t), strip: tv.strip(acc, t) }))
+        .sort((a, b) => (b.m.active - a.m.active) || (b.s.count - a.s.count) || a.m.name.localeCompare(b.m.name, 'tr'));
+      const offset = Math.max(-104, Math.min(104, Number.parseInt(query.get('hafta'), 10) || 0));
+      const start = tv.addD(tv.mondayOf(t), offset * 7);
+      const events = db.eventsBetween(start, tv.addD(start, 6)).map((e) => ({ ...e, members: db.eventMembers(e.id) }));
+      return html(res, tv.gridPage(getContent(), { people, week: { start, offset, events }, year, years: seasonYears(accs.flatMap((x) => x.acc.rows), cur), today: t, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
+    }
     const editId = Number(query.get('duzenle')) || null;
     const member = editId ? db.getMember(editId) : null;
     const staff = require('../staff');
@@ -418,6 +436,16 @@ function register(router) {
     for (const t of getContent().appointments?.eventTypes || []) out[t] = appt.money(form[`rate_${t}`]);
     return out;
   }
+  router.get('/admin/ekip/:id', (req, res, { params, query }) => {
+    if (!requireAdmin(req, res)) return;
+    const member = db.getMember(toId(params.id));
+    if (!member) throw new HttpError(404, 'Bulunamadı');
+    const types = getContent().appointments?.eventTypes || [];
+    const acc = require('../staff').account(member.id, types);
+    const t = today();
+    const year = /^\d{4}$/.test(query.get('sezon') || '') ? query.get('sezon') : t.slice(0, 4);
+    html(res, require('../views/team').cardPage(getContent(), { member, acc, year, years: seasonYears(acc.rows, t.slice(0, 4)), today: t, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
+  });
   router.get('/admin/ekip/:id/hesap', (req, res, { params }) => {
     if (!requireAdmin(req, res)) return;
     const member = db.getMember(toId(params.id));

@@ -21,11 +21,12 @@ function adminNav(active, csrf, demoAdmin = false) {
     { href: '/admin/editor', label: 'Editör', key: 'editor', icon: 'image' },
     { href: '/admin/album', label: 'Albümler', key: 'album', icon: 'folder' },
     { href: '/admin/gorevler', label: 'Görevler', key: 'tasks', icon: 'tasks' },
+    { href: '/admin/ekip', label: 'Ekip', key: 'team', icon: 'team' },
     { href: '/admin/rapor', label: 'Rapor', key: 'report', icon: 'chart' },
     { href: '/admin/hesap', label: 'Ayarlar', key: 'settings', icon: 'settings' },
     { href: '/admin/rehber', label: 'Panel rehberi', key: 'help', icon: 'help' },
   ];
-  const cur = SETTINGS_KEYS.includes(active) ? 'settings' : active;
+  const cur = SETTINGS_KEYS.includes(active) && active !== 'team' ? 'settings' : active;
   return h`<nav class="panel-nav" aria-label="Yönetim menüsü">
     ${items.map((i) => h`<a class="panel-nav__link${i.key === 'settings' || i.key === 'help' ? ' panel-nav__link--keep' : ''}${i.key === 'help' ? ' panel-nav__link--icon' : ''}" href="${i.href}"${i.key === cur ? raw(' aria-current="page"') : ''}>${icon(i.icon)}<span>${i.label}</span></a>`)}
     ${logoutForm(csrf)}
@@ -985,7 +986,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=127">
+<link rel="stylesheet" href="/css/style.css?v=130">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1171,7 +1172,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=127"></head>
+  <link rel="stylesheet" href="/css/style.css?v=130"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1796,8 +1797,8 @@ function teamPage(c, { team, member, rates = {}, balances = {}, memberEvents, cs
     </form>`;
   const body = h`
   <div class="container">
-    <a class="back-link" href="/admin/hesap">${icon('left')}Ayarlar</a>
-    <div class="panel-title-row"><h1 class="page-title">Ekip</h1></div>
+    <a class="back-link" href="/admin/ekip">${icon('left')}Ekip</a>
+    <div class="panel-title-row"><h1 class="page-title">${member ? member.name : 'Personel ekle'}</h1></div>
     ${flashBlock(f)}
     <div class="team-grid">
       <section aria-labelledby="team-list">
@@ -1810,6 +1811,7 @@ function teamPage(c, { team, member, rates = {}, balances = {}, memberEvents, cs
               ${m.upcoming ? h`<span class="team-row__up">${m.upcoming} yaklaşan görev</span>` : ''}
             </div>
             <div class="team-row__actions">
+              <a class="btn btn--text btn--sm" href="/admin/ekip/${m.id}">Kart</a>
               <a class="team-row__bal${balances[m.id] > 0 ? ' is-due' : ''}" href="/admin/ekip/${m.id}/hesap" title="Hesabı aç">${balances[m.id] > 0 ? `${tl(balances[m.id])} ödenecek` : 'Hesap'}</a>
               <a class="btn btn--text btn--sm" href="/admin/ekip?duzenle=${m.id}">Düzenle</a>
               <form method="post" action="/admin/ekip/${m.id}/sil" data-confirm="${m.name} ekipten silinsin mi? Verilmiş görevlerden de çıkarılır.">${csrfField(csrf)}<button class="btn btn--text btn--sm btn--danger-text" type="submit" aria-label="Sil">${icon('trash')}</button></form>
@@ -1850,6 +1852,7 @@ function staffAccount(c, { member, acc, rates, csrf, flash: f, demoAdmin }) {
     <a class="back-link" href="/admin/ekip">${icon('left')}Ekip</a>
     <div class="panel-title-row"><div><h1 class="page-title">${member.name}</h1><p class="muted staff__role">${member.role || 'Personel'}</p></div>
       <a class="btn btn--outline btn--sm" href="/admin/ekip?duzenle=${member.id}">Ücretleri düzenle</a></div>
+    <div class="tm-seg"><nav class="ac-chips" aria-label="Personel"><a href="/admin/ekip/${member.id}">Kart</a><a href="/admin/ekip/${member.id}/hesap" aria-current="page">Hesap</a></nav></div>
     ${flashBlock(f)}
     <div class="staff__hero">
       <div><small>Hakediş <span class="staff__hint">onaylı çekimler</span></small><b>${tl(acc.earned)}</b></div>
@@ -1877,6 +1880,8 @@ function staffAccount(c, { member, acc, rates, csrf, flash: f, demoAdmin }) {
       <section aria-labelledby="led-title" id="gorevler">
         ${waiting.length ? h`<div class="staff__wait"><h3 class="appt-sub">Onay bekleyen <span class="muted">(çekim günü geçti · onaylayınca hakedişe eklenir · ${tl(acc.waiting)})</span></h3>
           <ul class="ledger ledger--wait">${waiting.map((r) => h`<li class="ledger__row"><span class="ledger__d">${shortDate(r.event_date)}</span><span class="ledger__m"><a href="/admin/ciftler/${r.couple_id}">${r.couple_name}</a> · ${r.event_type || 'Etkinlik'}${r.custom ? h` <em class="ledger__tag">özel ücret</em>` : ''}</span><b class="ledger__a">${tl(r.amount)}</b>${okForm(r)}</li>`)}</ul></div>` : ''}
+        ${acc.owed.length && acc.balance > 0 ? h`<div class="staff__owed" id="borc"><h3 class="appt-sub">Kalan ${tl(acc.balance)} şu çekimlerden <span class="muted">(ödemeler en eski çekimden düşülür)</span></h3>
+          <ul class="ledger ledger--owed">${acc.owed.map((r) => h`<li class="ledger__row"><span class="ledger__d">${shortDate(r.event_date)}</span><span class="ledger__m">${r.archived ? r.couple_name : h`<a href="/admin/ciftler/${r.couple_id}">${r.couple_name}</a>`} · ${r.event_type || 'Etkinlik'}${r.partial ? h` <em class="ledger__tag">kısmen ödendi · ${tl(r.amount - r.left)} / ${tl(r.amount)}</em>` : ''}</span><b class="ledger__a">${tl(r.left)}</b></li>`)}</ul></div>` : ''}
         <h2 class="panel-section__title" id="led-title">Hesap hareketleri</h2>
         ${ledger.length ? h`<ul class="ledger">${ledger.map((x) => x.kind === 'job' ? h`
           <li class="ledger__row">
@@ -2411,9 +2416,9 @@ function account(c, { admin, csrf, flash: f, demoAdmin }) {
   const gs = (() => { try { return require('../gifts').settings(); } catch { return {}; } })();
   const groups = [
     { title: 'İşletme', links: [
+      { href: '/admin/ekip', title: 'Ekip', text: 'Personel kartları, çekim günleri, hesaplar' },
       { href: '/admin/rapor', title: 'Rapor', text: 'Ciro, tahsilat, müşteri kaynakları' },
       { href: '/admin/paketler', title: 'Paketler', text: 'Hizmetler, fiyatlar ve içerikleri' },
-      { href: '/admin/ekip', title: 'Ekip', text: 'Personel ve iletişim' },
       { href: '/admin/kaynaklar', title: 'Müşteri kaynakları', text: 'Instagram, Düğün.com, tavsiye… randevu formundaki seçenekler' },
       { href: '/admin/sozlesme', title: 'Sözleşme ve KVKK', text: 'Sözleşme metni, firma bilgileri ve KVKK' },
       { href: '/admin/album-secenekleri', title: 'Albüm seçenekleri', text: 'Sipariş formundaki paket, boyut, sayfa, model ve renk listeleri' },

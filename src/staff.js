@@ -34,7 +34,15 @@ function account(memberId, types) {
   const planned = rows.filter((r) => !r.done && !r.waiting).reduce((s, r) => s + r.amount, 0);
   const waiting = rows.filter((r) => r.waiting).reduce((s, r) => s + r.amount, 0);
   const paid = payments.reduce((s, p) => s + p.amount, 0);
-  return { rows, payments, earned, planned, waiting, paid, balance: earned - paid, missingRate: rows.some((r) => !r.amount && !r.custom) };
+  // Kalan borç hangi çekimlerden: ödemeler en eski çekimden başlayarak düşülür, ödenmemiş kalanlar listelenir
+  let pool = paid;
+  const owed = [];
+  for (const r of rows.filter((x) => x.done && x.amount > 0).sort((a, b) => a.event_date.localeCompare(b.event_date))) {
+    const used = Math.min(pool, r.amount);
+    pool -= used;
+    if (r.amount - used > 0) owed.push({ ...r, left: r.amount - used, partial: used > 0 });
+  }
+  return { rows, payments, earned, planned, waiting, paid, owed, balance: earned - paid, missingRate: rows.some((r) => !r.amount && !r.custom) };
 }
 
 /** Herkes için özet + rapor verisi (yıl) */
