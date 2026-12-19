@@ -1,6 +1,7 @@
 'use strict';
-// Personel hakedişi: çekim günü geçen her görev için kişinin ücreti (etkinliğe özel ücret ya da çekim türü ücreti).
-// Bakiye = hakediş − yapılan ödemeler. Gelecekteki görevler "planlanan" olarak ayrıca gösterilir.
+// Personel hakedişi: "Çekim yapıldı" onayı verilen her görev için kişinin ücreti (etkinliğe özel ücret ya da çekim türü ücreti).
+// Bakiye = onaylı hakediş − yapılan ödemeler. Çekim günü geçmiş ama onaylanmamış görevler "onay bekleyen",
+// gelecektekiler "planlanan" olarak ayrıca gösterilir; rapor ikisini de gider tahmini olarak sayar.
 const db = require('./db');
 const { today } = require('./jobs');
 
@@ -25,14 +26,15 @@ function account(memberId, types) {
   const t = today();
   const rates = ratesByMember();
   const rows = [
-    ...db.staffAssignments(memberId).map((a) => ({ ...a, amount: feeOf(a, rates, types), custom: a.fee !== null && a.fee !== undefined, rate: (rates[memberId] || {})[typeOf(a.event_type, types)] ?? (rates[memberId] || {})['Diğer'] ?? 0, done: a.event_date < t })),
+    ...db.staffAssignments(memberId).map((a) => ({ ...a, amount: feeOf(a, rates, types), custom: a.fee !== null && a.fee !== undefined, rate: (rates[memberId] || {})[typeOf(a.event_type, types)] ?? (rates[memberId] || {})['Diğer'] ?? 0, done: Boolean(a.done_at), waiting: !a.done_at && a.event_date < t })),
     ...db.archivedAssignments(memberId).map((a) => ({ ...a, custom: false, rate: a.amount, done: true })),
   ];
   const payments = db.staffPayments(memberId);
   const earned = rows.filter((r) => r.done).reduce((s, r) => s + r.amount, 0);
-  const planned = rows.filter((r) => !r.done).reduce((s, r) => s + r.amount, 0);
+  const planned = rows.filter((r) => !r.done && !r.waiting).reduce((s, r) => s + r.amount, 0);
+  const waiting = rows.filter((r) => r.waiting).reduce((s, r) => s + r.amount, 0);
   const paid = payments.reduce((s, p) => s + p.amount, 0);
-  return { rows, payments, earned, planned, paid, balance: earned - paid, missingRate: rows.some((r) => !r.amount && !r.custom) };
+  return { rows, payments, earned, planned, waiting, paid, balance: earned - paid, missingRate: rows.some((r) => !r.amount && !r.custom) };
 }
 
 /** Herkes için özet + rapor verisi (yıl) */
@@ -41,9 +43,10 @@ function overview(types, year) {
   const rates = ratesByMember();
   const team = db.listTeam();
   const all = [
-    ...db.staffAssignments().map((a) => ({ ...a, amount: feeOf(a, rates, types), done: a.event_date < t })),
+    ...db.staffAssignments().map((a) => ({ ...a, amount: feeOf(a, rates, types), done: Boolean(a.done_at), waiting: !a.done_at && a.event_date < t })),
     ...db.archivedAssignments().map((a) => ({ ...a, done: true })),
   ];
+  const names = new Map(team.map((m) => [m.id, m.name]));
   const pays = db.staffPayments();
   const y = String(year);
   const people = team.map((m) => {
@@ -56,10 +59,19 @@ function overview(types, year) {
       noRates: !Object.keys(rates[m.id] || {}).length };
   });
   const yearRows = all.filter((a) => a.done && a.event_date.startsWith(y));
-  const months = Array.from({ length: 12 }, (_, i) => {
-    const key = `${y}-${String(i + 1).padStart(2, '0')}`;
-    return yearRows.filter((a) => a.event_date.startsWith(key)).reduce((s, a) => s + a.amount, 0);
-  });
+  const yearOpen = all.filter((a) => !a.done && a.event_date.startsWith(y));
+  const sumIn = (list, key) => list.filter((a) => a.event_date.startsWith(key)).reduce((s, a) => s + a.amount, 0);
+  const months = Array.from({ length: 12 }, (_, i) => sumIn(yearRows, `${y}-${String(i + 1).padStart(2, '0')}`));
+  const plannedMonths = Array.from({ length: 12 }, (_, i) => sumIn(yearOpen, `${y}-${String(i + 1).padStart(2, '0')}`));
+  // Onay bekleyen çekimler (bütün yıllar): etkinlik başına ekip ve tutar
+  const pend = new Map();
+  for (const a of all.filter((x) => x.waiting)) {
+    const g = pend.get(a.event_id) || { event_id: a.event_id, event_date: a.event_date, event_type: a.event_type, couple_id: a.couple_id, couple_name: a.couple_name, members: [], total: 0 };
+    g.members.push({ id: a.member_id, name: names.get(a.member_id) || 'Personel', amount: a.amount });
+    g.total += a.amount;
+    pend.set(a.event_id, g);
+  }
+  const pending = [...pend.values()].sort((a, b) => a.event_date.localeCompare(b.event_date));
   const byType = new Map();
   for (const a of yearRows) {
     const k = typeOf(a.event_type, types);
@@ -70,7 +82,9 @@ function overview(types, year) {
   const shoots = new Set(yearRows.map((a) => a.event_id)).size;
   const total = yearRows.reduce((s, a) => s + a.amount, 0);
   return {
-    people, months, total, shoots,
+    people, months, plannedMonths, total, shoots, pending,
+    plannedTotal: yearOpen.reduce((s, a) => s + a.amount, 0),
+    waitingTotal: pending.reduce((s, g) => s + g.total, 0),
     byType: [...byType.entries()].map(([type, v]) => ({ type, amount: v.amount, count: v.events.size })).sort((a, b) => b.amount - a.amount),
     due: people.filter((p) => p.balance > 0).reduce((s, p) => s + p.balance, 0),
     paidYear: pays.filter((p) => p.paid_on.startsWith(y)).reduce((s, p) => s + p.amount, 0),
@@ -79,9 +93,8 @@ function overview(types, year) {
 
 /** Çift silinmeden önce: çekim günü geçmiş görevlerin tutarı arşive yazılır (ödeme geçmişi bozulmasın) */
 function archiveCouple(coupleId, types) {
-  const t = today();
   const rates = ratesByMember();
-  for (const a of db.staffAssignments().filter((x) => x.couple_id === coupleId && x.event_date < t)) {
+  for (const a of db.staffAssignments().filter((x) => x.couple_id === coupleId && x.done_at)) {
     const amount = feeOf(a, rates, types);
     if (amount > 0) db.archiveAssignment({ ...a, amount });
   }

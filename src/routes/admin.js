@@ -448,6 +448,33 @@ function register(router) {
     setFlash(req, { message: 'Ödeme kaydı silindi.', type: 'success' });
     redirect(res, `/admin/ekip/${member.id}/hesap`);
   });
+  // Çekim onayı: "Çekim yapıldı" → ekibin hakedişi hesaplarına yazılır
+  const backTo = (b, d) => (/^\/admin[\w/?=&#.-]*$/.test(String(b || '')) ? String(b) : d);
+  router.post('/admin/ekip/cekim/:eventId/onay', async (req, res, { params, query }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const n = db.confirmShoot(toId(params.eventId));
+    setFlash(req, { message: n ? 'Çekim onaylandı; ekibin hakedişi hesaplarına yazıldı.' : 'Bu çekim zaten onaylı.', type: 'success' });
+    redirect(res, backTo(form.back, '/admin/rapor#personel'));
+  });
+  router.post('/admin/ekip/:id/onay/:eventId', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const member = db.getMember(toId(params.id));
+    if (!member) throw new HttpError(404, 'Bulunamadı');
+    db.confirmShoot(toId(params.eventId), member.id);
+    setFlash(req, { message: 'Çekim onaylandı; hakediş hesaba yazıldı.', type: 'success' });
+    redirect(res, `/admin/ekip/${member.id}/hesap#gorevler`);
+  });
+  router.post('/admin/ekip/:id/onay/:eventId/geri', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const member = db.getMember(toId(params.id));
+    if (!member) throw new HttpError(404, 'Bulunamadı');
+    db.unconfirmShoot(toId(params.eventId), member.id);
+    setFlash(req, { message: 'Onay geri alındı; çekim tekrar onay bekliyor.', type: 'success' });
+    redirect(res, `/admin/ekip/${member.id}/hesap#gorevler`);
+  });
   // Bu çekime özel ücret (ekstra, farklı tutar); boş bırakılırsa kişinin normal ücreti
   router.post('/admin/ekip/:id/ucret', async (req, res, { params }) => {
     const form = await formGuard(req, res);

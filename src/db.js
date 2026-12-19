@@ -527,6 +527,14 @@ CREATE TABLE IF NOT EXISTS project_photos (
 );
 CREATE INDEX IF NOT EXISTS project_photos_p ON project_photos(project_id);`);
 
+// Personel hakedişi onayla yazılır: event_team.done_at. İlk kurulumda geçmiş çekimler onaylı sayılır (bakiyeler değişmesin).
+addColumn('event_team', 'done_at', 'TEXT');
+if (!(q("SELECT value FROM settings WHERE key = 'staff_confirm_v1'").get())) {
+  db.exec(`UPDATE event_team SET done_at = (SELECT e.event_date FROM events e WHERE e.id = event_team.event_id)
+    WHERE done_at IS NULL AND event_id IN (SELECT id FROM events WHERE event_date IS NOT NULL AND event_date < date('now', '+3 hours'))`);
+  q("INSERT OR REPLACE INTO settings(key, value) VALUES('staff_confirm_v1', '1')").run();
+}
+
 // Albümcü cari: laba giden albümler borç, yapılan ödemeler alacak; "devir" ilk kurulumdaki açık bakiye
 db.exec(`
 CREATE TABLE IF NOT EXISTS albumcu (
@@ -559,10 +567,12 @@ module.exports = {
     for (const [type, amount] of Object.entries(rates)) if (amount > 0) q('INSERT INTO team_rates(member_id, event_type, amount) VALUES(?, ?, ?)').run(memberId, type, amount);
   },
   // Kişinin bütün görevleri (ücret hesabı için): etkinlik + çift + etkinliğe özel ücret
-  staffAssignments: (memberId = null) => q(`SELECT x.member_id, x.fee, e.id AS event_id, e.event_type, e.event_date, e.couple_id, c.name AS couple_name
+  staffAssignments: (memberId = null) => q(`SELECT x.member_id, x.fee, x.done_at, e.id AS event_id, e.event_type, e.event_date, e.couple_id, c.name AS couple_name
     FROM event_team x JOIN events e ON e.id = x.event_id JOIN couples c ON c.id = e.couple_id
     WHERE e.event_date IS NOT NULL ${memberId ? 'AND x.member_id = ?' : ''} ORDER BY e.event_date DESC`).all(...(memberId ? [memberId] : [])),
   archivedAssignments: (memberId = null) => q(`SELECT member_id, event_date, event_type, couple_name, amount, -id AS event_id, NULL AS couple_id, 1 AS archived FROM staff_archive ${memberId ? 'WHERE member_id = ?' : ''} ORDER BY event_date DESC`).all(...(memberId ? [memberId] : [])),
+  confirmShoot: (eventId, memberId = null) => q(`UPDATE event_team SET done_at = date('now', '+3 hours') WHERE event_id = ? AND done_at IS NULL ${memberId ? 'AND member_id = ?' : ''}`).run(...(memberId ? [eventId, memberId] : [eventId])).changes,
+  unconfirmShoot: (eventId, memberId) => q('UPDATE event_team SET done_at = NULL WHERE event_id = ? AND member_id = ?').run(eventId, memberId).changes,
   archiveAssignment: (a) => q('INSERT INTO staff_archive(member_id, event_date, event_type, couple_name, amount) VALUES(?, ?, ?, ?, ?)').run(a.member_id, a.event_date, a.event_type || '', a.couple_name || '', a.amount),
   setAssignmentFee: (eventId, memberId, fee) => q('UPDATE event_team SET fee = ? WHERE event_id = ? AND member_id = ?').run(fee, eventId, memberId),
   staffPayments: (memberId = null) => q(`SELECT * FROM staff_payments ${memberId ? 'WHERE member_id = ?' : ''} ORDER BY paid_on DESC, id DESC`).all(...(memberId ? [memberId] : [])),

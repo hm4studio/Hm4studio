@@ -4267,3 +4267,23 @@ button.al-starter { background: #fff; font: inherit; text-align: left; cursor: p
 }
 .ac-rep .panel-section__head { display: flex; flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
 @media (max-width: 760px) { .ac-k:not(.ac-k--4) > div:nth-child(3) { grid-column: 1 / -1; } }
+/* Personel: çekim onayı */
+.rbar__stack { display: flex; width: 100%; }
+.rbar__bar--plan, .legend--plan { background: repeating-linear-gradient(90deg, #d9c08a 0 6px, transparent 6px 9px); }
+.legend--plan { background: #e6d4a8; }
+.staffrep__k .is-warn { color: #9a6b1f; }
+.staffrep__k em { display: block; }
+.staffrep__wait { background: #fffaf0; border: 1px solid #f0e2c4; border-radius: 12px; padding: 14px 16px; margin: 4px 0 18px; }
+.staffrep__wait .appt-sub { margin-top: 0; }
+.staffrep__wait > p { margin: -4px 0 8px; font-size: .85rem; }
+.staffrep__wait ul { list-style: none; margin: 0; padding: 0; }
+.staffrep__wait li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #f0e2c4; font-size: .9rem; }
+.staffrep__wait li b { display: block; font-weight: 600; }
+.staffrep__wait li span { font-size: .8rem; color: var(--muted); }
+.staffrep__wr { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.staffrep__wr em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+.staffrep__n { background: #9a6b1f; color: #fff; border-radius: 999px; padding: 1px 8px; font-size: .75rem; margin-left: 4px; }
+.staff__hint { font-size: .72rem; opacity: .7; margin-left: 4px; }
+.staff__wait { margin-bottom: 22px; }
+.ledger--wait { background: #fffaf0; border-color: #f0e2c4; }
+@media (max-width: 599px) { .staffrep__wait li { flex-direction: column; align-items: flex-start; } }

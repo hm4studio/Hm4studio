@@ -366,6 +366,14 @@ function todoList(c, { couples, outbox, selections, quotes, newLeads, reminders 
       text: `${x.member_name || 'Kişi atanmadı'} · ${x.due_date < t0 ? `${daysBetween(x.due_date, t0)} gün gecikti` : 'bugün'}`,
       actions: h`<form method="post" action="/admin/gorevler/${x.id}/tamam" class="inline-form">${csrfField(csrf)}<input type="hidden" name="back" value="/admin#yapilacaklar"><button class="btn btn--outline btn--sm" type="submit">${icon('check')}Yapıldı</button></form>` });
   }
+  // Çekim günü geçmiş, ekip hakedişi onay bekleyen çekimler
+  try {
+    for (const g of require('../staff').overview(c.appointments?.eventTypes || [], t0.slice(0, 4)).pending) {
+      rows.push({ grp: 'gorev', level: daysBetween(g.event_date, t0) > 3 ? 2 : 1, tag: 'Hakediş', name: `${g.couple_name} · ${g.event_type || 'Etkinlik'}`, href: '/admin/rapor#onay-bekleyen',
+        text: `Çekim yapıldı mı? ${g.members.map((m) => m.name).join(', ')} · ${tl(g.total)}`,
+        actions: h`<form method="post" action="/admin/ekip/cekim/${g.event_id}/onay" class="inline-form">${csrfField(csrf)}<input type="hidden" name="back" value="/admin#yapilacaklar"><button class="btn btn--outline btn--sm" type="submit">${icon('check')}Çekim yapıldı</button></form>` });
+    }
+  } catch { /* rapor verisi alınamazsa listeyi bozma */ }
   const t = today();
   const hmNow = require('../reminders').nowHm();
   for (const r of reminders.filter((x) => x.due_date < t || (x.due_date === t && x.due_time && x.due_time <= hmNow))) {
@@ -967,7 +975,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=124">
+<link rel="stylesheet" href="/css/style.css?v=125">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1074,26 +1082,31 @@ function report(c, { staff = null, albumcu = null, year, events, payments, coupl
     ${albumcu ? require('./albumcu').reportSection(albumcu, { year, revenue: tot.revenue }) : ''}
 
     ${staff ? (() => {
-      const maxM = Math.max(1, ...months.map((m, i) => Math.max(m.revenue, staff.months[i])));
+      const maxM = Math.max(1, ...months.map((m, i) => Math.max(m.revenue, staff.months[i] + staff.plannedMonths[i])));
+      const grand = staff.total + staff.plannedTotal;
       const people = staff.people.filter((p) => p.yearAmount || p.balance);
       const maxP = Math.max(1, ...people.map((p) => p.yearAmount));
-      const share = tot.revenue ? Math.round((staff.total / tot.revenue) * 100) : 0;
+      const share = tot.revenue ? Math.round((grand / tot.revenue) * 100) : 0;
       const due = staff.people.filter((p) => p.balance > 0).sort((a, b) => b.balance - a.balance);
       return h`<section class="panel-section staffrep" id="personel" aria-labelledby="staff-title">
         <div class="panel-section__head"><h2 class="panel-section__title" id="staff-title">Personel giderleri</h2>
           <a class="btn btn--text btn--sm" href="/admin/rapor/personel.csv?yil=${year}">${icon('download')}Excel</a></div>
         <div class="staffrep__k">
-          <div class="is-nv"><small>${year} personel gideri</small><b>${tl(staff.total)}</b></div>
-          <div><small>Ciro içindeki payı</small><b>%${share}</b></div>
-          <div><small>Çekim başı ortalama</small><b>${tl(staff.shoots ? Math.round(staff.total / staff.shoots) : 0)}</b><em>${staff.shoots} çekim</em></div>
-          <div><small>Ödenecek (şu an)</small><b class="${staff.due ? 'is-due' : ''}">${tl(staff.due)}</b><em>${due.length} kişi</em></div>
+          <div class="is-nv"><small>${year} personel gideri</small><b>${tl(grand)}</b><em>onaylı ${tl(staff.total)} · planlanan ${tl(staff.plannedTotal)}</em></div>
+          <div><small>Ciro içindeki payı</small><b>%${share}</b><em>planlanan dahil</em></div>
+          <div><small>Onay bekleyen</small><b class="${staff.waitingTotal ? 'is-warn' : ''}">${tl(staff.waitingTotal)}</b><em>${staff.pending.length} çekim</em></div>
+          <div><small>Ödenecek (şu an)</small><b class="${staff.due ? 'is-due' : ''}">${tl(staff.due)}</b><em>${due.length} kişi · onaylı hakediş − ödeme</em></div>
         </div>
+        ${staff.pending.length ? h`<div class="staffrep__wait" id="onay-bekleyen"><h3 class="appt-sub">Onay bekleyen çekimler <span class="staffrep__n">${staff.pending.length}</span></h3>
+          <p class="muted">Çekim günü geçti. “Çekim yapıldı” deyince ekibin hakedişi hesaplarına yazılır.</p>
+          <ul>${staff.pending.map((g) => h`<li><div><b>${formatDate(g.event_date)} · ${g.couple_name} – ${g.event_type || 'Etkinlik'}</b><span>${g.members.map((m) => `${m.name} ${tl(m.amount)}`).join(' · ')}</span></div>
+            <div class="staffrep__wr"><em>${tl(g.total)}</em><form method="post" action="/admin/ekip/cekim/${g.event_id}/onay" class="inline-form">${csrfField(csrf)}<input type="hidden" name="back" value="/admin/rapor?yil=${year}#personel"><button class="btn btn--primary btn--sm" type="submit">${icon('check')}Çekim yapıldı</button></form></div></li>`)}</ul></div>` : ''}
         ${due.length ? h`<div class="staffrep__due"><h3 class="appt-sub">Kime ne ödenecek</h3><ul class="ledger">${due.map((p) => h`<li class="ledger__row"><span class="ledger__m"><a href="/admin/ekip/${p.id}/hesap"><strong>${p.name}</strong></a>${p.role ? ` · ${p.role}` : ''}</span><b class="ledger__a is-due">${tl(p.balance)}</b><a class="btn btn--outline btn--sm" href="/admin/ekip/${p.id}/hesap">Öde</a></li>`)}</ul></div>` : ''}
-        <h3 class="appt-sub">Aylara göre <span class="muted"><span class="legend legend--staff"></span>Personel gideri <span class="legend legend--col"></span>Ciro</span></h3>
-        <ul class="rbars">${months.map((m, i) => h`
+        <h3 class="appt-sub">Aylara göre <span class="muted"><span class="legend legend--staff"></span>Onaylı <span class="legend legend--plan"></span>Planlanan <span class="legend legend--col"></span>Ciro</span></h3>
+        <ul class="rbars">${months.map((m, i) => { const ok = staff.months[i], pl = staff.plannedMonths[i], all = ok + pl; return h`
           <li class="rbar"><span class="rbar__name">${m.name}</span>
-            <span class="rbar__bars"><span class="rbar__bar rbar__bar--staff" data-pct="${Math.round(staff.months[i] / maxM * 100)}"></span><span class="rbar__bar rbar__bar--col" data-pct="${Math.round(m.revenue / maxM * 100)}"></span></span>
-            <span class="rbar__val">${staff.months[i] ? tl(staff.months[i]) : '—'}${m.revenue && staff.months[i] ? h` <span class="muted">· %${Math.round(staff.months[i] / m.revenue * 100)}</span>` : ''}</span></li>`)}</ul>
+            <span class="rbar__bars"><span class="rbar__stack"><span class="rbar__bar rbar__bar--staff" data-pct="${Math.round(ok / maxM * 100)}"></span><span class="rbar__bar rbar__bar--plan" data-pct="${Math.round(pl / maxM * 100)}"></span></span><span class="rbar__bar rbar__bar--col" data-pct="${Math.round(m.revenue / maxM * 100)}"></span></span>
+            <span class="rbar__val">${all ? tl(all) : '—'}${pl ? h` <span class="muted">· ${ok ? `${tl(pl)} planlanan` : 'planlanan'}</span>` : ''}${m.revenue && all ? h` <span class="muted">· %${Math.round(all / m.revenue * 100)}</span>` : ''}</span></li>`; })}</ul>
         <div class="report-cols">
           <div><h3 class="appt-sub">Kişilere göre</h3>
             ${people.length ? h`<ul class="rbars">${people.sort((a, b) => b.yearAmount - a.yearAmount).map((p) => h`<li class="rbar"><span class="rbar__name"><a href="/admin/ekip/${p.id}/hesap">${p.name}</a></span><span class="rbar__bars"><span class="rbar__bar rbar__bar--ink" data-pct="${Math.round(p.yearAmount / maxP * 100)}"></span></span><span class="rbar__val">${tl(p.yearAmount)} <span class="muted">· ${p.yearCount} görev</span></span></li>`)}</ul>` : h`<p class="muted">Bu yıl personel görevi yok.</p>`}
@@ -1148,7 +1161,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=124"></head>
+  <link rel="stylesheet" href="/css/style.css?v=125"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1764,7 +1777,7 @@ function teamPage(c, { team, member, rates = {}, balances = {}, memberEvents, cs
       <div class="field"><label for="m-phone">Telefon (WhatsApp)</label><input id="m-phone" name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="05XX XXX XX XX" value="${m.phone ? displayPhone(m.phone) : ''}"></div>
       <div class="field"><label for="m-notes">Bilgiler / notlar</label><textarea id="m-notes" name="notes" rows="3" maxlength="1000" placeholder="Ekipman, ücret, IBAN, beden, uygun olmadığı günler…">${m.notes || ''}</textarea></div>
       <fieldset class="rates">
-        <legend>Çekim ücretleri <span class="muted">(çekim günü geçince hesabına yazılır)</span></legend>
+        <legend>Çekim ücretleri <span class="muted">(“Çekim yapıldı” onayıyla hesabına yazılır)</span></legend>
         <div class="rates__grid">${types.map((t, i) => h`<label class="rates__row" for="rate-${i}"><span>${t}</span><span class="rates__in"><input id="rate-${i}" name="rate_${t}" type="text" inputmode="numeric" placeholder="0" value="${(m.id && rates[t]) ? rates[t].toLocaleString('tr-TR') : ''}"><i>₺</i></span></label>`)}</div>
       </fieldset>
       <label class="check"><input type="checkbox" name="active" value="1"${m.active === 0 ? '' : raw(' checked')}><span>Aktif (görev verilebilir)</span></label>
@@ -1813,12 +1826,15 @@ function staffAccount(c, { member, acc, rates, csrf, flash: f, demoAdmin }) {
     ...acc.rows.filter((r) => r.done).map((r) => ({ date: r.event_date, kind: 'job', r })),
     ...acc.payments.map((p) => ({ date: p.paid_on, kind: 'pay', p })),
   ].sort((a, b) => b.date.localeCompare(a.date) || (a.kind === 'pay' ? -1 : 1));
-  const upcoming = acc.rows.filter((r) => !r.done).sort((a, b) => a.event_date.localeCompare(b.event_date));
+  const upcoming = acc.rows.filter((r) => !r.done && !r.waiting).sort((a, b) => a.event_date.localeCompare(b.event_date));
+  const waiting = acc.rows.filter((r) => r.waiting).sort((a, b) => a.event_date.localeCompare(b.event_date));
+  const okForm = (r) => h`<form method="post" action="/admin/ekip/${member.id}/onay/${r.event_id}" class="inline-form">${csrfField(csrf)}<button class="btn btn--primary btn--sm" type="submit">${icon('check')}Çekim yapıldı</button></form>`;
   const feeForm = (r) => h`<details class="fee-edit"><summary>Ücret</summary>
     <form method="post" action="/admin/ekip/${member.id}/ucret" class="fee-edit__f">${csrfField(csrf)}<input type="hidden" name="eventId" value="${r.event_id}">
       <input name="fee" type="text" inputmode="numeric" value="${r.custom ? r.amount.toLocaleString('tr-TR') : ''}" placeholder="${r.rate ? r.rate.toLocaleString('tr-TR') : '0'}" aria-label="Bu çekimin ücreti"><span>₺</span>
       <button class="btn btn--primary btn--sm" type="submit">Kaydet</button></form>
-    <p class="muted">Ekstra ya da farklı ücret için yazın; boş bırakırsanız normal ücret (${tl(r.rate)}) geçerli olur.</p></details>`;
+    <p class="muted">Ekstra ya da farklı ücret için yazın; boş bırakırsanız normal ücret (${tl(r.rate)}) geçerli olur.</p>
+    ${r.done ? h`<form method="post" action="/admin/ekip/${member.id}/onay/${r.event_id}/geri" data-confirm="Bu çekimin onayı geri alınsın mı? Hakediş hesaptan düşer, çekim tekrar onay bekler.">${csrfField(csrf)}<button class="btn btn--text btn--sm" type="submit">Onayı geri al</button></form>` : ''}</details>`;
   const body = h`
   <div class="container staff">
     <a class="back-link" href="/admin/ekip">${icon('left')}Ekip</a>
@@ -1826,7 +1842,7 @@ function staffAccount(c, { member, acc, rates, csrf, flash: f, demoAdmin }) {
       <a class="btn btn--outline btn--sm" href="/admin/ekip?duzenle=${member.id}">Ücretleri düzenle</a></div>
     ${flashBlock(f)}
     <div class="staff__hero">
-      <div><small>Hakediş</small><b>${tl(acc.earned)}</b></div>
+      <div><small>Hakediş <span class="staff__hint">onaylı çekimler</span></small><b>${tl(acc.earned)}</b></div>
       <div><small>Ödenen</small><b>${tl(acc.paid)}</b></div>
       <div><small>${acc.balance < 0 ? 'Fazla ödenen (avans)' : 'Kalan'}</small><b class="staff__due">${tl(Math.abs(acc.balance))}</b></div>
     </div>
@@ -1849,6 +1865,8 @@ function staffAccount(c, { member, acc, rates, csrf, flash: f, demoAdmin }) {
       </section>
 
       <section aria-labelledby="led-title" id="gorevler">
+        ${waiting.length ? h`<div class="staff__wait"><h3 class="appt-sub">Onay bekleyen <span class="muted">(çekim günü geçti · onaylayınca hakedişe eklenir · ${tl(acc.waiting)})</span></h3>
+          <ul class="ledger ledger--wait">${waiting.map((r) => h`<li class="ledger__row"><span class="ledger__d">${shortDate(r.event_date)}</span><span class="ledger__m"><a href="/admin/ciftler/${r.couple_id}">${r.couple_name}</a> · ${r.event_type || 'Etkinlik'}${r.custom ? h` <em class="ledger__tag">özel ücret</em>` : ''}</span><b class="ledger__a">${tl(r.amount)}</b>${okForm(r)}</li>`)}</ul></div>` : ''}
         <h2 class="panel-section__title" id="led-title">Hesap hareketleri</h2>
         ${ledger.length ? h`<ul class="ledger">${ledger.map((x) => x.kind === 'job' ? h`
           <li class="ledger__row">
@@ -1862,7 +1880,7 @@ function staffAccount(c, { member, acc, rates, csrf, flash: f, demoAdmin }) {
             <b class="ledger__a">−${tl(x.p.amount)}</b>
             <form method="post" action="/admin/ekip/${member.id}/odeme/${x.p.id}/sil" data-confirm="Bu ödeme kaydı silinsin mi? Bakiye yeniden hesaplanır.">${csrfField(csrf)}<button class="btn btn--text btn--sm btn--danger-text" type="submit" aria-label="Ödemeyi sil">${icon('trash')}</button></form>
           </li>`)}</ul>` : h`<p class="muted">Henüz geçmiş görev ya da ödeme yok.</p>`}
-        ${upcoming.length ? h`<h3 class="appt-sub">Yaklaşan görevler <span class="muted">(çekim günü geçince eklenir · toplam ${tl(acc.planned)})</span></h3>
+        ${upcoming.length ? h`<h3 class="appt-sub">Planlanan görevler <span class="muted">(çekim yapılıp onaylanınca eklenir · toplam ${tl(acc.planned)})</span></h3>
           <ul class="ledger ledger--soon">${upcoming.map((r) => h`<li class="ledger__row"><span class="ledger__d">${shortDate(r.event_date)}</span><span class="ledger__m"><a href="/admin/ciftler/${r.couple_id}">${r.couple_name}</a> · ${r.event_type || 'Etkinlik'}${r.custom ? h` <em class="ledger__tag">özel ücret</em>` : ''}</span><b class="ledger__a muted">${tl(r.amount)}</b>${feeForm(r)}</li>`)}</ul>` : ''}
       </section>
     </div>
