@@ -154,7 +154,7 @@ ${csrf ? h`<meta name="csrf-token" content="${csrf}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500;600&family=Geist:wght@300;400;500;600&display=swap">
-<link rel="stylesheet" href="/css/style.css?v=125">
+<link rel="stylesheet" href="/css/style.css?v=126">
 <link rel="stylesheet" href="/css/tema.css">
 </head>
 <body class="${bodyClass}">
@@ -208,6 +208,7 @@ ${side}
 ${tabbar(tabs)}
 <script src="/js/site.js?v=15" defer></script>
 <script src="/js/pwa.js?v=3" defer></script>
+<script src="/js/geri.js?v=1" defer></script>
 ${scripts.map((s) => h`<script src="${s}" defer></script>`)}
 </body>
 </html>`);

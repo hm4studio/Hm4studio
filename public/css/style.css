@@ -4287,3 +4287,16 @@ button.al-starter { background: #fff; font: inherit; text-align: left; cursor: p
 .staff__wait { margin-bottom: 22px; }
 .ledger--wait { background: #fffaf0; border-color: #f0e2c4; }
 @media (max-width: 599px) { .staffrep__wait li { flex-direction: column; align-items: flex-start; } }
+/* Panel: Geri düğmesi (uygulama penceresinde tarayıcı düğmesi yok) */
+.geri { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; min-height: 40px; }
+.geri__btn { display: inline-flex; align-items: center; gap: 4px; padding: 7px 16px 7px 10px; border: 1px solid var(--rule, #ddd6cb); background: #fff; border-radius: 999px; font-size: .88rem; font-weight: 600; color: var(--ink); text-decoration: none; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); transition: background .15s, border-color .15s; }
+.geri__btn:hover, .geri__btn:focus-visible { background: #faf6ee; border-color: #cdbb94; }
+.geri__where { font-size: .85rem; color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.geri__where b { color: var(--ink); font-weight: 600; }
+.geri-head { display: none; align-items: center; gap: 2px; padding: 6px 12px 6px 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #fff; font-size: .9rem; font-weight: 600; text-decoration: none; flex-shrink: 0; }
+@media (max-width: 899px) {
+  .geri { display: none; }
+  .geri-head { display: inline-flex; }
+  .has-geri .panel-header__inner { justify-content: flex-start; gap: 10px; }
+  .has-geri .panel-header .brand { margin-right: auto; }
+}
