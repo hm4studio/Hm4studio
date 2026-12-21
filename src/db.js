@@ -775,6 +775,7 @@ module.exports = {
   sendOrder: (coupleId) => q("UPDATE album_orders SET state = 'onay', round = round + 1, sent_at = datetime('now'), change_note = '', updated_at = datetime('now') WHERE couple_id = ?").run(coupleId),
   approveOrder: (coupleId) => q("UPDATE album_orders SET state = 'onaylandi', approved_at = datetime('now'), updated_at = datetime('now') WHERE couple_id = ?").run(coupleId),
   setOrderStamp: (coupleId, col, on) => { if (['lab_at', 'arrived_at'].includes(col)) q(`UPDATE album_orders SET ${col} = ${on ? "datetime('now')" : 'NULL'} WHERE couple_id = ?`).run(coupleId); },
+  setCoupleName: (id, name) => q('UPDATE couples SET name = ? WHERE id = ?').run(name, id),
   setCouplePhone: (id, phone) => q('UPDATE couples SET phone = ? WHERE id = ?').run(phone || null, id),
   listEditedCouples: () => q(`SELECT c.id, c.name, c.ref_no, c.album_cover_id,
       (SELECT COUNT(*) FROM photos p WHERE p.couple_id = c.id AND p.kind = 'duzenli') AS edited_count,

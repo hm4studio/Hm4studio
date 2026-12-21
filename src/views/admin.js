@@ -1347,7 +1347,15 @@ function coupleDetail(c, { couple, galleries = [], gal = null, card, contract: c
     <div class="cd-pane" data-pane="ozet">
     ${journey.adminBlock(c, { couple, card, contract: ct, events: evs, totalCount, favCount }, { showRoad: false })}
     ${orderRow(couple)}
-    ${couple.delivery_only ? '' : appointmentSummary(c, card, evs, payments, csrf)}
+    ${couple.delivery_only ? h`<section class="panel-section dlv-info" aria-labelledby="dlv-info-t">
+      <div class="panel-section__head"><h2 class="panel-section__title" id="dlv-info-t">Kişi bilgileri</h2></div>
+      <form class="form" method="post" action="/admin/ciftler/${couple.id}/kisi">${csrfField(csrf)}
+        <div class="appt-row">
+          <div class="field"><label for="dk-name">Çiftin adı</label><input id="dk-name" name="name" required maxlength="120" value="${couple.name}" autocomplete="off"></div>
+          <div class="field"><label for="dk-phone">Telefon</label><input id="dk-phone" name="phone" type="tel" inputmode="tel" value="${couple.phone ? require('../whatsapp').displayPhone(couple.phone) : ''}" placeholder="0532 000 00 00"></div>
+        </div>
+        <button class="btn btn--primary btn--sm" type="submit">Kaydet</button>
+      </form></section>` : appointmentSummary(c, card, evs, payments, csrf)}
 
     ${couple.delivery_only ? '' : h`<div id="plan">${planView(couple)}</div>`}
 

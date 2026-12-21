@@ -317,6 +317,19 @@ function register(router) {
     });
     redirect(res, `/admin/ciftler/${id}#foto`);
   });
+  // Yalnız teslim çiftinin adı ve telefonu
+  router.post('/admin/ciftler/:id/kisi', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    const x = dlvValues(form);
+    if (!x.name) { setFlash(req, { message: 'Çiftin adını yazın.', type: 'error' }); return redirect(res, `/admin/ciftler/${couple.id}`); }
+    if (String(form.phone || '').trim() && !x.phone) { setFlash(req, { message: 'Telefon numarası geçersiz.', type: 'error' }); return redirect(res, `/admin/ciftler/${couple.id}`); }
+    db.setCoupleName(couple.id, x.name);
+    db.setCouplePhone(couple.id, x.phone);
+    setFlash(req, { message: 'Kişi bilgileri güncellendi.', type: 'success' });
+    redirect(res, `/admin/ciftler/${couple.id}`);
+  });
   // Var olan çifti yalnız teslime al / geri çevir
   router.post('/admin/ciftler/:id/yalniz-teslim', async (req, res, { params }) => {
     const form = await formGuard(req, res);
