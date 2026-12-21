@@ -59,6 +59,15 @@ function all() {
     }
     db.setSetting(KEY, JSON.stringify(list));
   }
+  // Tek seferlik (Aralık 2026): stüdyo yalnızca 30×30 albüm sunuyor; diğer ebatlar pasif, 30×30'u olmayan modele eklenir
+  if (!db.getSetting('katalog_yalniz_30x30')) {
+    for (const m of list) {
+      m.ebatlar.forEach((e) => { e.aktif = kapali(e.kod) === '30×30'; });
+      if (!m.ebatlar.some((e) => kapali(e.kod) === '30×30')) m.ebatlar.push({ kod: '30x60', aktif: true });
+    }
+    db.setSetting(KEY, JSON.stringify(list));
+    db.setSetting('katalog_yalniz_30x30', new Date().toISOString());
+  }
   cache = list;
   return list;
 }
