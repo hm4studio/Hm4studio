@@ -126,6 +126,7 @@ function teamAssigned(eventId, memberIds) {
 
 function albumLocked(couple) {
   const c = db.getCouple(couple.id);
+  if (!c.album_choice && !c.album_design_state) safePush(() => push.toCouple(c.id, { title: 'Fotoğraf seçiminiz tamamlandı', body: 'Şimdi albüm modelinizi seçin: model, renk ve boyu seçip kapak yazısını onaylayın.', url: '/panel/albumum', tag: 'album-model' }));
   activity.notify('secim', { coupleId: c.id, title: 'Albüm seçimi tamamlandı', text: `${c.name} albüm seçimini tamamladı · ${db.favoriteCount(c.id)} kare${c.album_cover_id ? ' + kapak' : ''}`, url: `/admin/ciftler/${c.id}#album`, action: ['ARW bul', `/admin/ciftler/${c.id}/arw`], tag: `album-${c.id}` });
   if (!config.n8nWebhookUrl) return;
   post({ event: 'album_tamamlandi', at: new Date().toISOString(), couple: coupleInfo(c), selected: db.favoriteCount(c.id), limit: c.album_limit });

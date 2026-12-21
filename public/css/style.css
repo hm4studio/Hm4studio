@@ -4419,3 +4419,16 @@ button.al-starter { background: #fff; font: inherit; text-align: left; cursor: p
 .tmk-oh h2 { margin: 0 !important; }
 .tmk-oh h2 b { color: #b3261e; }
 .tmk-l li.is-owed em { color: #b3261e; font-weight: 600; }
+/* Çift ana sayfası: albüm modeli seçme kartı */
+.cui .cnext--accent { box-shadow: inset 0 0 0 2px var(--gold), 0 14px 30px -14px rgba(20, 25, 35, .55); }
+.cui .cnext--accent .cnext__k { color: var(--gold); }
+/* Çift kartı › Özet: albüm seçimi */
+.achoice__l { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 20px; margin: 0; }
+.achoice__l div { min-width: 0; }
+.achoice__l dt { font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.achoice__l dd { margin: 0; color: var(--ink); }
+.achoice__note { grid-column: 1 / -1; }
+.achoice__at { margin: 12px 0 0; font-size: .82rem; }
+.achoice.is-wait { border-color: #f0e2c4; background: #fffaf0; }
+.achoice__wait { display: flex; gap: 10px; align-items: flex-start; margin: 0; font-size: .92rem; }
+.achoice__wait .icon { width: 18px; height: 18px; color: #9a6b1f; flex-shrink: 0; margin-top: 2px; }

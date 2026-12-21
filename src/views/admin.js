@@ -897,6 +897,27 @@ function appointmentPage(c, { values = {}, action, title, submitLabel, csrf, err
 }
 
 // Kişi kartı özeti, etkinlikler ve ödemeler (çift sayfasında)
+// Çiftin katalogdan seçtiği albüm modeli ve kapak yazısı (Özet)
+function albumChoiceBox(couple) {
+  let ch = null;
+  try { ch = JSON.parse(couple.album_choice || 'null'); } catch { ch = null; }
+  if (!ch && !couple.album_locked) return '';
+  if (!ch && couple.album_design_state) return '';
+  const when = ch && ch.at ? new Date(ch.at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  return h`<section class="panel-section achoice${ch ? '' : ' is-wait'}" aria-labelledby="ach-t">
+    <div class="panel-section__head"><h2 class="panel-section__title" id="ach-t">Albüm seçimi</h2>
+      ${ch ? h`<a class="btn btn--outline btn--sm" href="/admin/album/onizle?cift=${couple.id}">${icon('book')}Modeli gör</a>` : ''}</div>
+    ${ch ? h`<dl class="achoice__l">
+        <div><dt>Model</dt><dd><b>${ch.model}</b>${ch.fark ? h` <span class="muted">(${ch.fark > 0 ? '+' : ''}${Number(ch.fark).toLocaleString('tr-TR')} ₺)</span>` : ''}</dd></div>
+        <div><dt>Renk</dt><dd>${ch.renk}</dd></div>
+        <div><dt>Boy</dt><dd>${ch.boy || ch.kod}</dd></div>
+        <div><dt>Kapak yazısı</dt><dd>${ch.isim}${ch.tarih ? ` · ${ch.tarih}` : ''}</dd></div>
+        ${ch.not ? h`<div class="achoice__note"><dt>Çiftin notu</dt><dd>${ch.not}</dd></div>` : ''}
+      </dl>${when ? h`<p class="muted achoice__at">Çift ${when} tarihinde seçti.</p>` : ''}`
+    : h`<p class="achoice__wait">${icon('clock')}<span><b>Model seçilmedi.</b> Fotoğraf seçimi tamam; çiftin ana sayfasında “Şimdi albüm modelinizi seçin” kartı duruyor.</span></p>`}
+  </section>`;
+}
+
 function appointmentSummary(c, k, events, payments, csrf) {
   const pay = payment(k);
   const base = `/admin/ciftler/${k.id}`;
@@ -986,7 +1007,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=130">
+<link rel="stylesheet" href="/css/style.css?v=131">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1172,7 +1193,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=130"></head>
+  <link rel="stylesheet" href="/css/style.css?v=131"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1347,6 +1368,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, card, contract: c
     <div class="cd-pane" data-pane="ozet">
     ${journey.adminBlock(c, { couple, card, contract: ct, events: evs, totalCount, favCount }, { showRoad: false })}
     ${orderRow(couple)}
+    ${albumChoiceBox(couple)}
     ${couple.delivery_only ? h`<section class="panel-section dlv-info" aria-labelledby="dlv-info-t">
       <div class="panel-section__head"><h2 class="panel-section__title" id="dlv-info-t">Kişi bilgileri</h2></div>
       <form class="form" method="post" action="/admin/ciftler/${couple.id}/kisi">${csrfField(csrf)}
