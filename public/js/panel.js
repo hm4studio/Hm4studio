@@ -52,6 +52,7 @@
       btn.setAttribute('aria-pressed', String(data.on));
       btn.setAttribute('aria-label', data.on ? 'Albümden çıkar' : 'Albüme ekle');
       tile?.classList.toggle('is-fav', data.on);
+      if (tile && !data.on) { tile.classList.remove('has-note'); tile.dataset.note = ''; tile.dataset.noteTag = ''; }
       if (countEl) countEl.textContent = data.count;
       updateAlbum(data.count);
       // Favoriler görünümündeyken çıkarılan fotoğrafı gizle (lightbox kapalıysa)

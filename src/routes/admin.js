@@ -317,6 +317,14 @@ function register(router) {
     });
     redirect(res, `/admin/ciftler/${id}#foto`);
   });
+  // Çiftin düzenleme notu: yapıldı işareti
+  router.post('/admin/ciftler/:id/not/:pid', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    db.setFavNoteDone(couple.id, toId(params.pid), form.done === '1');
+    redirect(res, `/admin/ciftler/${couple.id}#notlar`);
+  });
   // Yalnız teslim çiftinin adı ve telefonu
   router.post('/admin/ciftler/:id/kisi', async (req, res, { params }) => {
     const form = await formGuard(req, res);

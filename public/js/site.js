@@ -5,6 +5,7 @@
 
   const ICONS = {
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    chat: '<path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16h-6.5L6 19.5V16H7a2.5 2.5 0 0 1-2.5-2.5z"/>',
     book: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5z"/><path d="M12 6.5v13"/>',
     download: '<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>',
     left: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
@@ -215,7 +216,7 @@
       <button type="button" class="lb__btn lb__close" aria-label="Kapat">${svg('close')}</button>
       <button type="button" class="lb__btn lb__prev" aria-label="Önceki">${svg('left')}</button>
       <button type="button" class="lb__btn lb__next" aria-label="Sonraki">${svg('right')}</button>
-      <div class="lb__bar"><span class="lb__count"></span><a class="lb__btn lb__dl" hidden aria-label="Bu fotoğrafı indir">${svg('download')}</a><button type="button" class="lb__btn lb__fav lb__acov" aria-pressed="false" hidden>${svg('book')}<span>Kapak yap</span></button><button type="button" class="lb__btn lb__fav lb__favh" aria-pressed="false" hidden>${svg('heart')}<span class="lb__fav-text"></span></button></div>`;
+      <div class="lb__bar"><span class="lb__count"></span><button type="button" class="lb__btn lb__fav lb__note" hidden>${svg('chat')}<span>Not</span></button><a class="lb__btn lb__dl" hidden aria-label="Bu fotoğrafı indir">${svg('download')}</a><button type="button" class="lb__btn lb__fav lb__acov" aria-pressed="false" hidden>${svg('book')}<span>Kapak yap</span></button><button type="button" class="lb__btn lb__fav lb__favh" aria-pressed="false" hidden>${svg('heart')}<span class="lb__fav-text"></span></button></div>`;
     document.body.appendChild(lb);
     imgEl = lb.querySelector('.lb__img');
     countEl = lb.querySelector('.lb__count');
@@ -225,6 +226,7 @@
     lb.querySelector('.lb__next').addEventListener('click', () => show(index + 1));
     imgEl.addEventListener('load', () => imgEl.classList.remove('is-loading'));
     favBtn.addEventListener('click', () => { const t = tileFavFor(items[index]); if (t) t.click(); });
+    lb.querySelector('.lb__note').addEventListener('click', () => openNote(items[index]?.closest('[data-tile]')));
     const covBtn = lb.querySelector('.lb__acov');
     covBtn?.addEventListener('click', () => { const t = items[index]?.closest('[data-tile]')?.querySelector('[data-acov]'); if (t) t.click(); });
     document.addEventListener('hm4:fav', () => setTimeout(syncFav, 60));
@@ -322,6 +324,15 @@
       covBtn.setAttribute('aria-pressed', String(Boolean(con)));
       covBtn.querySelector('span').textContent = con ? 'Albüm kapağı' : 'Kapak yap';
     }
+    const tile = items[index]?.closest('[data-tile]');
+    const noteBtn = lb.querySelector('.lb__note');
+    if (noteBtn) {
+      const can = Boolean(tile?.dataset.noteEp) && tileFav?.getAttribute('aria-pressed') === 'true';
+      noteBtn.hidden = !can;
+      const has = Boolean(tile?.dataset.note || tile?.dataset.noteTag);
+      noteBtn.classList.toggle('is-on', has);
+      noteBtn.querySelector('span').textContent = has ? 'Notunuz' : 'Not';
+    }
     if (tileFav) {
       const on = tileFav.getAttribute('aria-pressed') === 'true';
       const n = document.querySelector('[data-album-count]')?.textContent;
@@ -330,6 +341,59 @@
       favBtn.setAttribute('aria-label', on ? 'Albümden çıkar' : 'Albüme ekle');
       favBtn.querySelector('.lb__fav-text').textContent = `${on ? 'Albümde' : 'Albüme ekle'}${n && limit ? ` · ${n}/${limit}` : ''}`;
     }
+  }
+
+  // Albüm karesine düzenleme notu: alttan açılan pencere
+  const TAGS = ['Rötuş', 'Arka planı temizle', 'Işık / renk', 'Siyah-beyaz', 'Kırpma'];
+  let sheet = null, sheetTile = null;
+  function openNote(tile) {
+    if (!tile || !tile.dataset.noteEp) return;
+    sheetTile = tile;
+    if (!sheet) {
+      sheet = document.createElement('div');
+      sheet.className = 'nsheet';
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-modal', 'true');
+      sheet.setAttribute('aria-labelledby', 'nsheet-t');
+      sheet.innerHTML = `<div class="nsheet__in"><span class="nsheet__grab" aria-hidden="true"></span>
+        <h2 id="nsheet-t">Bu fotoğraf için notunuz</h2><p>Düzenlemede dikkat etmemizi istediğiniz bir şey varsa yazın.</p>
+        <div class="nsheet__chips" role="radiogroup" aria-label="Düzenleme türü">${TAGS.map((t) => `<button type="button" role="radio" aria-checked="false" data-t="${t}">${t}</button>`).join('')}</div>
+        <label class="sr-only" for="nsheet-n">Not</label><textarea id="nsheet-n" maxlength="400" rows="3" placeholder="ör. Arkadaki kişiyi silebilir misiniz?"></textarea>
+        <p class="nsheet__err" role="alert" hidden></p>
+        <div class="nsheet__row"><button type="button" class="nsheet__del" hidden>Notu sil</button><span></span><button type="button" class="nsheet__c">Vazgeç</button><button type="button" class="nsheet__s">Notu kaydet</button></div></div>`;
+      document.body.appendChild(sheet);
+      sheet.addEventListener('click', (e) => {
+        if (e.target === sheet || e.target.closest('.nsheet__c')) return closeNote();
+        const chip = e.target.closest('[data-t]');
+        if (chip) { const was = chip.getAttribute('aria-checked') === 'true'; sheet.querySelectorAll('[data-t]').forEach((c) => c.setAttribute('aria-checked', 'false')); chip.setAttribute('aria-checked', String(!was)); return; }
+        if (e.target.closest('.nsheet__s')) return saveNote(false);
+        if (e.target.closest('.nsheet__del')) return saveNote(true);
+      });
+      sheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeNote(); } });
+    }
+    const tag = tile.dataset.noteTag || '';
+    sheet.querySelectorAll('[data-t]').forEach((c) => c.setAttribute('aria-checked', String(c.dataset.t === tag)));
+    sheet.querySelector('textarea').value = tile.dataset.note || '';
+    sheet.querySelector('.nsheet__del').hidden = !(tile.dataset.note || tag);
+    sheet.querySelector('.nsheet__err').hidden = true;
+    sheet.classList.add('is-open');
+    setTimeout(() => sheet.querySelector('textarea').focus(), 50);
+  }
+  function closeNote() { if (sheet) sheet.classList.remove('is-open'); const b = lb?.querySelector('.lb__note'); if (b && !b.hidden) b.focus(); }
+  async function saveNote(clear) {
+    const tile = sheetTile;
+    const tag = clear ? '' : (sheet.querySelector('[data-t][aria-checked="true"]')?.dataset.t || '');
+    const note = clear ? '' : sheet.querySelector('textarea').value.trim();
+    const err = sheet.querySelector('.nsheet__err');
+    const btn = sheet.querySelector('.nsheet__s'); btn.disabled = true;
+    try {
+      const r = await fetch(tile.dataset.noteEp, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' }, body: JSON.stringify({ photoId: Number(tile.dataset.photoId), tag, note }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Not kaydedilemedi, tekrar deneyin.');
+      tile.dataset.note = d.note || ''; tile.dataset.noteTag = d.tag || '';
+      tile.classList.toggle('has-note', Boolean(d.note || d.tag));
+      closeNote(); syncFav();
+    } catch (e) { err.textContent = e.message; err.hidden = false; } finally { btn.disabled = false; }
   }
 
   function show(i, from = 0) {

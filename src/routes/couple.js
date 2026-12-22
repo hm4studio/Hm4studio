@@ -309,6 +309,23 @@ function register(router) {
     json(res, { ok: true, on: Boolean(on), count: db.listFavoritePhotos(photo.couple_id).length });
   });
 
+  // Albüm karesine düzenleme notu (yalnızca seçilmiş karelere; tasarım onaylanana kadar değiştirilebilir)
+  const NOTE_TAGS = ['Rötuş', 'Arka planı temizle', 'Işık / renk', 'Siyah-beyaz', 'Kırpma'];
+  router.post('/panel/not', async (req, res) => {
+    if (req.session?.kind !== 'couple') throw new HttpError(401, 'Oturum gerekli');
+    checkCsrf(req);
+    const { photoId, tag, note } = await readJson(req);
+    const photo = db.getPhoto(toId(photoId));
+    if (!photo || photo.couple_id !== req.session.userId || photo.kind === 'duzenli') throw new HttpError(404, 'Bulunamadı');
+    const couple = db.getCouple(photo.couple_id);
+    if (couple.album_design_state === 'onaylandi') throw new HttpError(409, 'Albümünüz onaylandı; değişiklik için bize yazın.');
+    const t = NOTE_TAGS.includes(tag) ? tag : '';
+    const n = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (!db.setFavNote(couple.id, photo.id, t, n)) throw new HttpError(409, 'Not yalnızca albüm seçiminizdeki karelere bırakılabilir.');
+    if ((t || n) && couple.album_locked) require('../activity').notify('secim', { coupleId: couple.id, title: 'Fotoğrafa düzenleme notu', text: `${couple.name} · ${photo.original_name || 'fotoğraf'}: ${[t, n].filter(Boolean).join(' · ')}`, url: `/admin/ciftler/${couple.id}#notlar`, tag: `not-${couple.id}-${photo.id}` });
+    json(res, { ok: true, tag: t, note: n });
+  });
+
   // Albüm kapağı: seçim karelerinin dışında tek bir fotoğraf (aynısına tekrar dokunulursa kalkar)
   router.post('/panel/kapak', async (req, res) => {
     if (req.session?.kind !== 'couple') throw new HttpError(401, 'Oturum gerekli');

@@ -942,7 +942,8 @@
       const im = el('img'); im.loading = 'lazy'; im.decoding = 'async'; im.src = p.thumb; im.alt = p.name; im.draggable = false;
       t.appendChild(im);
       if (p.edited && S.set !== 'duzenli') t.appendChild(el('span', 'dz-badge', 'D'));
-      t.title = p.shot ? `${p.name} · ${p.shot.slice(11, 16)}` : p.name;
+      if (p.note) t.appendChild(el('span', 'dz-badge dz-badge--note', 'N'));
+      t.title = [p.shot ? `${p.name} · ${p.shot.slice(11, 16)}` : p.name, p.note ? `Çiftin notu: ${p.note}` : ''].filter(Boolean).join('\n');
       t.addEventListener('pointerdown', (e) => startDrag(e, { type: 'tl', id }));
       return t;
     };

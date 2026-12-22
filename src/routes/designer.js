@@ -67,6 +67,7 @@ function photoSets(couple, set = 'secim') {
       edited: Boolean(e),
       cover: p.id === couple.album_cover_id,
       shot: shotOf(p) || (e ? shotOf(e) : ''),
+      note: [p.fav_tag, p.fav_note].filter(Boolean).join(' · '),
     };
   };
   const inList = new Set(list.map((p) => p.id));

@@ -897,6 +897,24 @@ function appointmentPage(c, { values = {}, action, title, submitLabel, csrf, err
 }
 
 // Kişi kartı özeti, etkinlikler ve ödemeler (çift sayfasında)
+// Çiftin albüm karelerine bıraktığı düzenleme notları (Özet)
+function favNotesBox(couple, csrf) {
+  const notes = require('../db').favNotes(couple.id);
+  if (!notes.length) return '';
+  const open = notes.filter((n) => !n.note_done_at).length;
+  return h`<section class="panel-section fnotes" id="notlar" aria-labelledby="fn-t">
+    <div class="panel-section__head"><h2 class="panel-section__title" id="fn-t">Çiftin düzenleme notları <span class="fnotes__n">${open ? `${open} bekliyor` : 'hepsi yapıldı'}</span></h2>
+      <a class="btn btn--outline btn--sm" href="/admin/ciftler/${couple.id}/arw">ARW bul</a></div>
+    <p class="muted fnotes__lead">Albüm karelerine bıraktıkları notlar. Dosya adı ARW'yi bulmanız içindir.</p>
+    <ul class="fnotes__l">${notes.map((n) => h`<li class="${n.note_done_at ? 'is-done' : ''}">
+      <a class="fnotes__img" href="/m/${n.id}/display?v=${n.rev || 0}.${String(n.file_key || '').slice(0, 8)}" target="_blank" rel="noopener"><img src="/m/${n.id}/thumb?v=${n.rev || 0}.${String(n.file_key || '').slice(0, 8)}" alt="${n.original_name || 'Fotoğraf'}" loading="lazy"></a>
+      <div class="fnotes__t"><b>${n.original_name || `Fotoğraf ${n.id}`}</b><p>${n.fav_tag ? h`<span class="fnotes__tag">${n.fav_tag}</span>` : ''}${n.fav_note}</p></div>
+      <form method="post" action="/admin/ciftler/${couple.id}/not/${n.id}" class="inline-form">${csrfField(csrf)}<input type="hidden" name="done" value="${n.note_done_at ? '0' : '1'}">
+        <button class="btn btn--sm ${n.note_done_at ? 'btn--text' : 'btn--outline'}" type="submit" aria-pressed="${n.note_done_at ? 'true' : 'false'}">${icon('check')}${n.note_done_at ? 'Yapıldı' : 'Yapıldı işaretle'}</button></form>
+    </li>`)}</ul>
+  </section>`;
+}
+
 // Çiftin katalogdan seçtiği albüm modeli ve kapak yazısı (Özet)
 function albumChoiceBox(couple) {
   let ch = null;
@@ -1007,7 +1025,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=131">
+<link rel="stylesheet" href="/css/style.css?v=134">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1193,7 +1211,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=131"></head>
+  <link rel="stylesheet" href="/css/style.css?v=134"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1369,6 +1387,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, card, contract: c
     ${journey.adminBlock(c, { couple, card, contract: ct, events: evs, totalCount, favCount }, { showRoad: false })}
     ${orderRow(couple)}
     ${albumChoiceBox(couple)}
+    ${favNotesBox(couple, csrf)}
     ${couple.delivery_only ? h`<section class="panel-section dlv-info" aria-labelledby="dlv-info-t">
       <div class="panel-section__head"><h2 class="panel-section__title" id="dlv-info-t">Kişi bilgileri</h2></div>
       <form class="form" method="post" action="/admin/ciftler/${couple.id}/kisi">${csrfField(csrf)}
@@ -1620,7 +1639,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, card, contract: c
     </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/panel.js?v=6', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1'] });
+  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/panel.js?v=7', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1'] });
 }
 
 function calendar(c, { couples, monthEvents = [], prebookings = [], monthCounts = {}, ym = today().slice(0, 7), csrf, demoAdmin }) {
@@ -2127,10 +2146,13 @@ function tasksPage(c, { tasks, done, team, couples, who = 0, notices = [], csrf,
 // Dosyalar siteye yüklenmez; eşleştirme ve kopyalama tarayıcıda yapılır (public/js/arw.js).
 function arwPage(c, { couple, names, sample, manual = false, csrf, demoAdmin }) {
   const base = manual ? '/admin/ciftler' : `/admin/ciftler/${couple.id}`;
+  const notes = manual ? [] : require('../db').favNotes(couple.id);
   const body = h`
   <div class="container arw" data-arw data-names="${JSON.stringify(names)}" data-couple="${couple.name}"${manual ? raw(' data-manual') : ''}>
     <a class="back-link" href="${manual ? base : `${base}#secim`}">${icon('left')}${manual ? 'Çiftler' : couple.name}</a>
     <h1 class="page-title">ARW Bulucu</h1>
+    ${notes.length ? h`<section class="arw-notes" aria-label="Düzenleme notları"><p class="arw-notes__h">${icon('chat')}Çiftin düzenleme notları · ${notes.length}</p>
+      <ul>${notes.map((n) => h`<li><b>${require('../appointments').serialOf(n.original_name || '') || n.original_name}</b><span>${[n.fav_tag, n.fav_note].filter(Boolean).join(' · ')}</span></li>`)}</ul></section>` : ''}
     <p class="page-lead">${manual ? 'Elinizdeki seri numarası listesiyle RAW dosyalarını bulup tek klasörde toplar (eski seçimler için).' : 'Çiftin seçtiği karelerin RAW dosyalarını bulup tek klasörde toplar.'}</p>
     <ol class="arw__steps" aria-label="Adımlar">${manual ? h`<li class="is-on" data-step="0"><b>1</b>Liste</li>` : ''}<li class="${manual ? '' : 'is-on'}" data-step="1"><b>${manual ? 2 : 1}</b>Klasör</li><li data-step="2"><b>${manual ? 3 : 2}</b>Kontrol</li><li data-step="3"><b>${manual ? 4 : 3}</b>Kopyala</li></ol>
     ${manual ? h`<section class="arw__card" data-arw-list>

@@ -97,10 +97,12 @@ function formatDate(iso) {
 }
 
 // Çift ve admin galerilerinde ortak fotoğraf kutusu
-function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFav, noDownload, noSave = false, coverAction, isCover, albumCover = null, albumCoverEndpoint = '' }) {
+function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFav, noDownload, noSave = false, coverAction, isCover, albumCover = null, albumCoverEndpoint = '', noteEndpoint = '' }) {
   const fav = Boolean(p.is_fav);
+  const hasNote = Boolean(fav && (p.fav_note || p.fav_tag));
   return h`
-  <li class="tile${fav ? ' is-fav' : ''}${isCover ? ' is-cover' : ''}${albumCover === p.id ? ' is-acover' : ''}" data-tile data-r="${p.w && p.h ? (p.w / p.h).toFixed(3) : ''}">
+  <li class="tile${fav ? ' is-fav' : ''}${isCover ? ' is-cover' : ''}${albumCover === p.id ? ' is-acover' : ''}${hasNote ? ' has-note' : ''}" data-tile data-r="${p.w && p.h ? (p.w / p.h).toFixed(3) : ''}"${noteEndpoint ? raw(` data-note-ep="${noteEndpoint}" data-photo-id="${p.id}"`) : ''} data-note="${p.fav_note || ''}" data-note-tag="${p.fav_tag || ''}">
+    ${noteEndpoint ? h`<span class="tile__note" aria-hidden="true">${icon('chat')}Not</span>` : ''}
     <a class="tile__img" href="/m/${p.id}/display${mv(p)}" data-lb data-caption="${p.original_name || ''}"${noSave ? '' : raw(` data-dl="/m/${p.id}/${p.original_ext ? 'original' : 'display'}?indir=1"`)}>
       <img src="/m/${p.id}/thumb${mv(p)}" alt="${p.original_name || 'Fotoğraf'}" loading="lazy" decoding="async" width="${p.w || 640}" height="${p.h || 640}">
     </a>
@@ -487,7 +489,7 @@ function couplePanel(c, { couple, cover = null, strip = [], card = null, events 
     </section>` : pushbox}
 
     <div class="cout">${logoutForm(csrf, 'Çıkış yap')}</div>`;
-  return coupleShell(c, { couple, page: 'durum', csrf, flash: f, body, scripts: ['/js/panel.js?v=6', '/js/push.js?v=2', ...(couple.tour_seen_at ? [] : ['/js/tour.js?v=2'])] });
+  return coupleShell(c, { couple, page: 'durum', csrf, flash: f, body, scripts: ['/js/panel.js?v=7', '/js/push.js?v=2', ...(couple.tour_seen_at ? [] : ['/js/tour.js?v=2'])] });
 }
 
 // Fotoğraflar: galeri, albüm seçimi, indirme
@@ -550,7 +552,7 @@ function couplePhotos(c, { couple, photos, totalCount, editedCount = 0, favCount
           <span class="galcard__n">${g.photo_count} fotoğraf${g.fav_count ? ` · ${g.fav_count} seçili` : ''}</span>
         </a></li>`)}</ul>` : photos.length ? h`
       <ul class="tiles tiles--wall" data-gallery data-wall>
-        ${photos.map((p) => photoTile(p, { favEndpoint: '/panel/favori', csrf, locked: Boolean(couple.album_locked), noDownload: true, noSave: nodl, albumCover: couple.album_cover_id, albumCoverEndpoint: '/panel/kapak' }))}
+        ${photos.map((p) => photoTile(p, { favEndpoint: '/panel/favori', csrf, locked: Boolean(couple.album_locked), noDownload: true, noSave: nodl, albumCover: couple.album_cover_id, albumCoverEndpoint: '/panel/kapak', noteEndpoint: couple.album_design_state === 'onaylandi' ? '' : '/panel/not' }))}
       </ul>` : h`<div class="empty-box">${icon('image')}<p>${view === 'fav'
           ? 'Henüz albüm için kare seçmediniz. “Tüm fotoğraflar” sekmesinden kalbe dokunarak ekleyebilirsiniz.'
           : couple.archived_at ? 'Fotoğraflarınız teslim edildi ve sunucumuzdan kaldırıldı. Yeniden ihtiyacınız olursa bize yazın.' : 'Fotoğraflarınız hazırlandığında burada görünecek.'}</p></div>`}
@@ -571,7 +573,7 @@ function couplePhotos(c, { couple, photos, totalCount, editedCount = 0, favCount
         </form>
       </div>` : ''}
     </section>`;
-  return coupleShell(c, { couple, page: 'foto', csrf, flash: f, body, scripts: ['/js/panel.js?v=6'] });
+  return coupleShell(c, { couple, page: 'foto', csrf, flash: f, body, scripts: ['/js/panel.js?v=7'] });
 }
 
 // Video: klip, film, reels — izle ve indir
@@ -635,7 +637,7 @@ function coupleAlbum(c, { couple, pages, csrf, flash: f }) {
         <p class="muted" data-alb-hint>Onaylamak için tüm sayfaları “Beğendim” olarak işaretleyin; değişiklik istediğiniz sayfa varsa hepsini inceledikten sonra “Değişiklikleri gönder”e basın.</p>
       </div>` : ''}
     </section>`;
-  return coupleShell(c, { couple, page: 'album', csrf, flash: f, body, scripts: ['/js/panel.js?v=6', '/js/album.js?v=1'] });
+  return coupleShell(c, { couple, page: 'album', csrf, flash: f, body, scripts: ['/js/panel.js?v=7', '/js/album.js?v=1'] });
 }
 
 function coupleVideos(c, { couple, videos, csrf, flash: f }) {
@@ -668,7 +670,7 @@ function coupleVideos(c, { couple, videos, csrf, flash: f }) {
 
 // Plan: çekim günü planı
 function couplePlan(c, { couple, csrf, flash: f }) {
-  return coupleShell(c, { couple, page: 'plan', csrf, flash: f, body: planSection(couple, csrf), scripts: ['/js/panel.js?v=6'] });
+  return coupleShell(c, { couple, page: 'plan', csrf, flash: f, body: planSection(couple, csrf), scripts: ['/js/panel.js?v=7'] });
 }
 
 module.exports = { coupleAlbum, coupleShell, couplePhotos, coupleVideos, couplePlan, coupleLogin, adminLogin, couplePanel, photoTile, galleryTabs, logoutForm, formatDate, albumBar, planView };

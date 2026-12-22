@@ -535,6 +535,12 @@ if (!(q("SELECT value FROM settings WHERE key = 'staff_confirm_v1'").get())) {
   q("INSERT OR REPLACE INTO settings(key, value) VALUES('staff_confirm_v1', '1')").run();
 }
 
+// Çiftin albüm karelerine bıraktığı düzenleme notu (kare seçimden çıkarılınca satırla birlikte silinir)
+addColumn('favorites', 'note', "TEXT NOT NULL DEFAULT ''");
+addColumn('favorites', 'note_tag', "TEXT NOT NULL DEFAULT ''");
+addColumn('favorites', 'note_at', 'TEXT');
+addColumn('favorites', 'note_done_at', 'TEXT');
+
 // Albümcü cari: laba giden albümler borç, yapılan ödemeler alacak; "devir" ilk kurulumdaki açık bakiye
 db.exec(`
 CREATE TABLE IF NOT EXISTS albumcu (
@@ -724,12 +730,16 @@ module.exports = {
   // ── Çift fotoğrafları ──
   // kind verilmezse çiftin bütün fotoğrafları; 'secim' veya 'duzenli' ile yalnızca o grup
   listPhotos: (coupleId, kind) => bySerial(withDims(kind
-    ? q(`SELECT p.*, EXISTS(SELECT 1 FROM favorites f WHERE f.photo_id = p.id) AS is_fav FROM photos p WHERE p.couple_id = ? AND p.kind = ? ORDER BY p.id`).all(coupleId, kind)
-    : q(`SELECT p.*, EXISTS(SELECT 1 FROM favorites f WHERE f.photo_id = p.id) AS is_fav FROM photos p WHERE p.couple_id = ? ORDER BY p.id`).all(coupleId))),
+    ? q(`SELECT p.*, f.photo_id IS NOT NULL AS is_fav, COALESCE(f.note, '') AS fav_note, COALESCE(f.note_tag, '') AS fav_tag FROM photos p LEFT JOIN favorites f ON f.photo_id = p.id AND f.couple_id = p.couple_id WHERE p.couple_id = ? AND p.kind = ? ORDER BY p.id`).all(coupleId, kind)
+    : q(`SELECT p.*, f.photo_id IS NOT NULL AS is_fav, COALESCE(f.note, '') AS fav_note, COALESCE(f.note_tag, '') AS fav_tag FROM photos p LEFT JOIN favorites f ON f.photo_id = p.id AND f.couple_id = p.couple_id WHERE p.couple_id = ? ORDER BY p.id`).all(coupleId))),
   listFavoritePhotos: (coupleId) => bySerial(withDims(q(`
-    SELECT p.*, 1 AS is_fav FROM favorites f JOIN photos p ON p.id = f.photo_id
+    SELECT p.*, 1 AS is_fav, f.note AS fav_note, f.note_tag AS fav_tag, f.note_done_at AS fav_done FROM favorites f JOIN photos p ON p.id = f.photo_id
     WHERE f.couple_id = ? ORDER BY p.id`).all(coupleId))),
   getPhoto: (id) => q('SELECT * FROM photos WHERE id = ?').get(id),
+  setFavNote: (coupleId, photoId, tag, note) => q(`UPDATE favorites SET note = ?, note_tag = ?, note_at = CASE WHEN ? = '' AND ? = '' THEN NULL ELSE datetime('now') END, note_done_at = NULL WHERE couple_id = ? AND photo_id = ?`).run(note, tag, note, tag, coupleId, photoId).changes,
+  setFavNoteDone: (coupleId, photoId, done) => q(`UPDATE favorites SET note_done_at = ${done ? "datetime('now')" : 'NULL'} WHERE couple_id = ? AND photo_id = ?`).run(coupleId, photoId).changes,
+  favNotes: (coupleId) => bySerial(q(`SELECT p.*, f.note AS fav_note, f.note_tag AS fav_tag, f.note_at, f.note_done_at FROM favorites f JOIN photos p ON p.id = f.photo_id
+    WHERE f.couple_id = ? AND (f.note <> '' OR f.note_tag <> '') ORDER BY p.id`).all(coupleId)),
   // ── Galeriler ──
   listGalleries: (coupleId) => q(`SELECT g.*, (SELECT COUNT(*) FROM photos p WHERE p.gallery_id = g.id AND p.kind = 'secim') AS photo_count,
       (SELECT MIN(p.id) FROM photos p WHERE p.gallery_id = g.id AND p.kind = 'secim') AS first_photo_id
