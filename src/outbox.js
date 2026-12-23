@@ -12,7 +12,7 @@ const { dueReminders } = require('./routes/api');
 const LABELS = {
   sozlesme: 'Sözleşme onaya sunuldu', sozlesmeOnay: 'Sözleşme onaylandı', gorevYarin: 'Yarınki görevler', gorevYeni: 'Yeni görev verildi', kapora: 'Kapora hatırlatma', fotograflar: 'Seçim fotoğrafları hazır', teslim: 'Teslim edildi',
   plan: 'Çekim planı hatırlatması', yorum: 'Yorum isteği', gorev: 'Ekip görevi', ekip: 'Ekip hatırlatması',
-  indirildi: 'Fotoğraflar indirildi', albumTasarim: 'Albüm tasarımı hazır', albumRevize: 'Albüm değişiklikleri yapıldı', albumSiparis: 'Albüm siparişi onayı', yildonumu: 'Yıl dönümü kutlaması',
+  indirildi: 'Fotoğraflar indirildi', albumTasarim: 'Albüm tasarımı hazır', karedegisim: 'Kare değişimi istendi', albumRevize: 'Albüm değişiklikleri yapıldı', albumSiparis: 'Albüm siparişi onayı', yildonumu: 'Yıl dönümü kutlaması',
 };
 const KEY_RE = /^(sozlesme|sozlesmeonay|kapora|gorevyarin|gorevyeni|fotograflar|teslim|plan|yorum|gorev|ekiphat|albumtasarim|albumsiparis|yildonumu|indirildi):\d+(:[\w-]+)*$/;
 
@@ -24,7 +24,7 @@ function anniversaryBase(c) {
 }
 
 // Çifte panelde bir iş düştüğünü haber veren mesajlar: telefon bildirimi kapalıysa WhatsApp izni olmasa da elle gönderilebilir
-const PANEL_NEWS = new Set(['sozlesme', 'fotograflar', 'albumTasarim', 'albumRevize', 'albumSiparis', 'teslim']);
+const PANEL_NEWS = new Set(['sozlesme', 'fotograflar', 'albumTasarim', 'albumRevize', 'albumSiparis', 'teslim', 'karedegisim']);
 
 function list({ onlyNoPush = false } = {}) {
   const t = today();
@@ -65,6 +65,10 @@ function list({ onlyNoPush = false } = {}) {
     if (c.album_design_state === 'hazir' && recent(c.album_design_at, 7)) {
       const rev = c.album_design_round > 1 && db.revisedAlbumPages(c.id).length;
       add(rev ? 'albumRevize' : 'albumTasarim', `albumtasarim:${c.id}:${c.album_design_round}`, who, c.phone, rev ? 'albumRevize' : 'albumTasarim', { ad: c.name, link: `${link}` });
+    }
+    {
+      const pend = db.pendingSwaps(c.id);
+      if (pend.length && recent(pend[pend.length - 1].created_at, 7)) add('karedegisim', `karedegisim:${c.id}:${pend[pend.length - 1].id}`, who, c.phone, 'karedegisim', { ad: c.name, sayi: String(pend.length), link: `${link}` });
     }
     const ao = c.album_design_state ? db.getOrder(c.id) : null;
     if (ao && ao.state === 'onay' && recent(ao.sent_at, 7)) add('albumSiparis', `albumsiparis:${c.id}:${ao.round}`, who, c.phone, 'albumSiparis', { ad: c.name, link });

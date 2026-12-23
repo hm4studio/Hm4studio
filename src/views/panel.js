@@ -97,12 +97,13 @@ function formatDate(iso) {
 }
 
 // Çift ve admin galerilerinde ortak fotoğraf kutusu
-function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFav, noDownload, noSave = false, coverAction, isCover, albumCover = null, albumCoverEndpoint = '', noteEndpoint = '' }) {
+function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFav, noDownload, noSave = false, coverAction, isCover, albumCover = null, albumCoverEndpoint = '', noteEndpoint = '', swapAction = '', isNew = null }) {
   const fav = Boolean(p.is_fav);
   const hasNote = Boolean(fav && (p.fav_note || p.fav_tag));
   return h`
   <li class="tile${fav ? ' is-fav' : ''}${isCover ? ' is-cover' : ''}${albumCover === p.id ? ' is-acover' : ''}${hasNote ? ' has-note' : ''}" data-tile data-r="${p.w && p.h ? (p.w / p.h).toFixed(3) : ''}"${noteEndpoint ? raw(` data-note-ep="${noteEndpoint}" data-photo-id="${p.id}"`) : ''} data-note="${p.fav_note || ''}" data-note-tag="${p.fav_tag || ''}">
     ${noteEndpoint ? h`<span class="tile__note" aria-hidden="true">${icon('chat')}Not</span>` : ''}
+    ${isNew ? h`<span class="tile__new" title="${isNew}">Yeni</span>` : ''}
     <a class="tile__img" href="/m/${p.id}/display${mv(p)}" data-lb data-caption="${p.original_name || ''}"${noSave ? '' : raw(` data-dl="/m/${p.id}/${p.original_ext ? 'original' : 'display'}?indir=1"`)}>
       <img src="/m/${p.id}/thumb${mv(p)}" alt="${p.original_name || 'Fotoğraf'}" loading="lazy" decoding="async" width="${p.w || 640}" height="${p.h || 640}">
     </a>
@@ -116,6 +117,7 @@ function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFa
         <input type="hidden" name="csrf" value="${csrf}">
         <button type="submit" class="tile__btn${isCover ? ' is-on' : ''}" aria-label="${isCover ? 'Kapaktan kaldır' : 'Çiftin galerisine kapak yap'}" title="${isCover ? 'Kapaktan kaldır' : 'Kapak yap'}">${icon('star')}</button>
       </form>` : ''}
+      ${swapAction && fav ? h`<button type="button" class="tile__btn tile__btn--swap" data-swap-open="${swapAction}" data-swap-name="${p.original_name || ''}" aria-label="Çiftten bu kare için yeni seçim iste" title="Değiştirsin">${icon('undo')}</button>` : ''}
       ${noDownload || noSave ? '' : h`<a class="tile__btn" href="/m/${p.id}/${p.original_ext ? 'original' : 'display'}?indir=1" aria-label="İndir">${icon('download')}</a>`}
       ${canDelete ? h`<form method="post" action="${deleteAction}" class="inline-form" data-confirm="Bu fotoğraf kalıcı olarak silinsin mi?">
         <input type="hidden" name="csrf" value="${csrf}">
@@ -125,11 +127,13 @@ function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFa
   </li>`;
 }
 
-function galleryTabs(base, view, total, favs) {
+function galleryTabs(base, view, total, favs, fresh = 0) {
+  const all = view !== 'fav' && view !== 'yeni';
   return h`
   <div class="tabs" role="tablist" aria-label="Galeri görünümü">
-    <a class="tab${view !== 'fav' ? ' is-active' : ''}" href="${base}${base === '/panel/fotograflar' ? '?g=secim' : ''}" ${view !== 'fav' ? raw('aria-current="page"') : ''}>Tüm fotoğraflar <span class="tab__count">${total}</span></a>
+    <a class="tab${all ? ' is-active' : ''}" href="${base}${base === '/panel/fotograflar' ? '?g=secim' : ''}" ${all ? raw('aria-current="page"') : ''}>Tüm fotoğraflar <span class="tab__count">${total}</span></a>
     <a class="tab${view === 'fav' ? ' is-active' : ''}" href="${base}?g=fav" ${view === 'fav' ? raw('aria-current="page"') : ''}>${icon('heart')}Albüm seçimi <span class="tab__count" data-fav-count>${favs}</span></a>
+    ${fresh ? h`<a class="tab tab--new${view === 'yeni' ? ' is-active' : ''}" href="${base}?g=yeni#foto" ${view === 'yeni' ? raw('aria-current="page"') : ''}>Değişen kareler <span class="tab__count">${fresh}</span></a>` : ''}
   </div>`;
 }
 
@@ -328,6 +332,7 @@ function nextStep(couple, { events, totalCount, favCount, editedCount, videoCoun
 
 // Durum: sıradaki adım, iş durumu, randevular, ödeme; en altta bildirim ayarları ve çıkış
 function couplePanel(c, { couple, cover = null, strip = [], card = null, events = [], totalCount = 0, favCount = 0, editedCount = 0, videoCount = 0, gifts = null, deliveries = [], reviewLink = '', csrf, flash: f }) {
+  const pendSwaps = require('../db').listSwaps(couple.id).filter((s) => !s.new_photo_id);
   if (couple.delivery_only) events = [];
   const journey = require('./journey');
   const step = nextStep(couple, { events, totalCount, favCount, editedCount, videoCount, stages: c.stages, keepUntil: journey.keepUntil(c, couple) });
@@ -359,7 +364,8 @@ function couplePanel(c, { couple, cover = null, strip = [], card = null, events 
       </div>
     </section>
     <div class="cgrid">
-    <section class="cnext${step.done ? ' is-done' : ''}${step.accent ? ' cnext--accent' : ''}" aria-labelledby="now-title">
+    ${pendSwaps.length ? require('./swaps').homeCard(pendSwaps) : ''}
+    <section class="cnext${step.done ? ' is-done' : ''}${step.accent ? ' cnext--accent' : ''}"${pendSwaps.length ? raw(' hidden') : ''} aria-labelledby="now-title">
       <div class="cnext__body">
         <p class="cnext__k">${step.eyebrow || (step.href ? 'Sıradaki adım' : 'Durum')}</p>
         <h1 class="cnext__t" id="now-title">${step.title}</h1>

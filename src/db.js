@@ -541,6 +541,22 @@ addColumn('favorites', 'note_tag', "TEXT NOT NULL DEFAULT ''");
 addColumn('favorites', 'note_at', 'TEXT');
 addColumn('favorites', 'note_done_at', 'TEXT');
 
+// Kare değişimi: fotoğrafçı seçimdeki bir kare için yenisini ister; çift yenisini seçince yer değiştirir
+db.exec(`
+CREATE TABLE IF NOT EXISTS photo_swaps (
+  id INTEGER PRIMARY KEY,
+  couple_id INTEGER NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+  old_photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+  new_photo_id INTEGER REFERENCES photos(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  was_locked INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  done_at TEXT,
+  processed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS photo_swaps_c ON photo_swaps(couple_id);`);
+
 // Albümcü cari: laba giden albümler borç, yapılan ödemeler alacak; "devir" ilk kurulumdaki açık bakiye
 db.exec(`
 CREATE TABLE IF NOT EXISTS albumcu (
@@ -736,6 +752,18 @@ module.exports = {
     SELECT p.*, 1 AS is_fav, f.note AS fav_note, f.note_tag AS fav_tag, f.note_done_at AS fav_done FROM favorites f JOIN photos p ON p.id = f.photo_id
     WHERE f.couple_id = ? ORDER BY p.id`).all(coupleId))),
   getPhoto: (id) => q('SELECT * FROM photos WHERE id = ?').get(id),
+  addSwap: (x) => Number(q('INSERT INTO photo_swaps(couple_id, old_photo_id, reason, note, was_locked) VALUES(?, ?, ?, ?, ?)').run(x.coupleId, x.oldId, x.reason, x.note, x.wasLocked ? 1 : 0).lastInsertRowid),
+  getSwap: (id) => q('SELECT * FROM photo_swaps WHERE id = ?').get(id) || null,
+  deleteSwap: (id) => q('DELETE FROM photo_swaps WHERE id = ?').run(id),
+  // Bekleyen (çift henüz yenisini seçmedi) ve işlenmemiş (yeni seçildi, fotoğrafçı işlemedi) değişimler
+  listSwaps: (coupleId) => q(`SELECT s.*, o.original_name AS old_name, o.rev AS old_rev, o.file_key AS old_key, n.original_name AS new_name, n.rev AS new_rev, n.file_key AS new_key
+    FROM photo_swaps s JOIN photos o ON o.id = s.old_photo_id LEFT JOIN photos n ON n.id = s.new_photo_id
+    WHERE s.couple_id = ? AND s.processed_at IS NULL ORDER BY s.id`).all(coupleId),
+  pendingSwaps: (coupleId) => q('SELECT * FROM photo_swaps WHERE couple_id = ? AND new_photo_id IS NULL AND processed_at IS NULL ORDER BY id').all(coupleId),
+  swapByOld: (coupleId, photoId) => q('SELECT * FROM photo_swaps WHERE couple_id = ? AND old_photo_id = ? AND new_photo_id IS NULL AND processed_at IS NULL').get(coupleId, photoId) || null,
+  fillSwap: (id, newId) => q("UPDATE photo_swaps SET new_photo_id = ?, done_at = datetime('now') WHERE id = ? AND new_photo_id IS NULL").run(newId, id).changes,
+  unfillSwapByNew: (coupleId, newId) => q('UPDATE photo_swaps SET new_photo_id = NULL, done_at = NULL WHERE couple_id = ? AND new_photo_id = ? AND processed_at IS NULL').run(coupleId, newId).changes,
+  processSwaps: (coupleId) => q("UPDATE photo_swaps SET processed_at = datetime('now') WHERE couple_id = ? AND new_photo_id IS NOT NULL AND processed_at IS NULL").run(coupleId).changes,
   setFavNote: (coupleId, photoId, tag, note) => q(`UPDATE favorites SET note = ?, note_tag = ?, note_at = CASE WHEN ? = '' AND ? = '' THEN NULL ELSE datetime('now') END, note_done_at = NULL WHERE couple_id = ? AND photo_id = ?`).run(note, tag, note, tag, coupleId, photoId).changes,
   setFavNoteDone: (coupleId, photoId, done) => q(`UPDATE favorites SET note_done_at = ${done ? "datetime('now')" : 'NULL'} WHERE couple_id = ? AND photo_id = ?`).run(coupleId, photoId).changes,
   favNotes: (coupleId) => bySerial(q(`SELECT p.*, f.note AS fav_note, f.note_tag AS fav_tag, f.note_at, f.note_done_at FROM favorites f JOIN photos p ON p.id = f.photo_id

@@ -1825,6 +1825,12 @@
       const d = data.draft;
       S.pages = [[]]; S.tpl = {}; S.adj = {}; S.gap = {}; S.lock = {}; S.edit = null; S.crop = {}; S.sheet = 0; S.sel = null;
       S.out = sortPhotos(S.photos).map((p) => p.id);
+      // Çiftin değiştirdiği kareler: taslakta eski kare varsa yenisi aynı yere geçer (kadraj ayarı sıfırlanır)
+      let swapped = 0;
+      if (d && d.pages && data.swaps && S.set === 'secim') {
+        const sw = data.swaps;
+        d.pages = d.pages.map((l) => l.map((id) => { const n = sw[id]; if (n && S.photos.some((p) => p.id === n) && !d.pages.flat().includes(n)) { swapped++; if (d.crop) delete d.crop[id]; return n; } return id; }));
+      }
       if (!switching && d && d.cfg && (d.set || 'secim') === S.set) applyDraft(d);
       else if (!switching && !d) {
         if (S.defaults) setCfg(S.defaults, true);
@@ -1843,7 +1849,8 @@
       const withTime = S.photos.filter((p) => p.shot).length;
       if (!S.photos.length) status(isProj ? 'Projeye fotoğraf ekleyerek başlayın (sağ üstte "Fotoğraf ekle").' : 'Bu çiftte gösterilecek fotoğraf yok.');
       else status(`${S.photos.length} fotoğraf${S.set === 'duzenli' ? ' (tüm düzenlenmişler)' : ''}.${withTime ? '' : ' Çekim saati bilgisi bulunamadı; dosya adına göre sıralanır.'}${S.pages.some((l) => l.length) ? '' : ' "Otomatik diz" ile başlayın.'}`);
-      $('[data-save]').textContent = d && !switching ? 'Taslak açıldı' : '';
+      $('[data-save]').textContent = d && !switching ? (swapped ? `Taslak açıldı · ${swapped} değişen kare yerine kondu` : 'Taslak açıldı') : '';
+      if (swapped) scheduleSave();
       defState(); histReset();
     } catch { status('Fotoğraflar alınamadı. Sayfayı yenileyin.'); }
   }

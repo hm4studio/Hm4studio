@@ -317,6 +317,47 @@ function register(router) {
     });
     redirect(res, `/admin/ciftler/${id}#foto`);
   });
+  // Kare değişimi: fotoğrafçı seçimdeki kare için yenisini ister / geri alır / yenileri işledi
+  router.post('/admin/ciftler/:id/degisim/islendi', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    const n = db.processSwaps(couple.id);
+    setFlash(req, { message: n ? `${n} yeni kare işlendi olarak kaydedildi.` : 'İşlenecek yeni kare yok.', type: 'success' });
+    redirect(res, `/admin/ciftler/${couple.id}`);
+  });
+  router.post('/admin/ciftler/:id/degisim/:sid/iptal', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    const s = db.getSwap(toId(params.sid));
+    if (!s || s.couple_id !== couple.id) throw new HttpError(404, 'Bulunamadı');
+    const ok = require('../swaps').cancel(couple, s);
+    setFlash(req, { message: ok ? 'İstek geri alındı; kare çiftin seçimine döndü.' : 'Çift yeni kareyi seçmiş; istek geri alınamaz.', type: ok ? 'success' : 'error' });
+    redirect(res, `/admin/ciftler/${couple.id}#degisim`);
+  });
+  router.post('/admin/ciftler/:id/degisim/:pid', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    const photo = db.getPhoto(toId(params.pid));
+    if (!photo || photo.couple_id !== couple.id) throw new HttpError(404, 'Bulunamadı');
+    try { require('../swaps').request(couple, photo, form.reason, form.note); } catch (e) { setFlash(req, { message: e.message, type: 'error' }); return redirect(res, `/admin/ciftler/${couple.id}?g=fav#foto`); }
+    setFlash(req, { message: 'Çifte yeni kare seçmesi için istek gönderildi.', type: 'success' });
+    redirect(res, `/admin/ciftler/${couple.id}?g=fav#foto`);
+  });
+  router.get('/admin/ciftler/:id/yeni-kareler.zip', async (req, res, { params }) => {
+    if (!requireAdmin(req, res)) return;
+    const couple = getCoupleOr404(params.id);
+    const ids = db.listSwaps(couple.id).filter((s) => s.new_photo_id).map((s) => s.new_photo_id);
+    const photos = ids.map((id) => db.getPhoto(id)).filter(Boolean);
+    const entries = media.couplePhotoEntries(couple.id, photos, {});
+    if (!entries.length) throw new HttpError(404, 'Yeni kare yok');
+    const name = `${couple.ref_no ? couple.ref_no + ' ' : ''}${couple.name} - Yeni kareler.zip`.replace(/[\\/:*?"<>|]+/g, '-');
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="yeni-kareler.zip"; filename*=UTF-8''${encodeURIComponent(name)}`, 'Cache-Control': 'no-store' });
+    await require('../zip').streamZip(res, entries).catch(() => res.destroy());
+  });
+
   // Çiftin düzenleme notu: yapıldı işareti
   router.post('/admin/ciftler/:id/not/:pid', async (req, res, { params }) => {
     const form = await formGuard(req, res);
@@ -1058,13 +1099,14 @@ function register(router) {
   });
 
   // ARW Bulucu sayfası (dosyalar tarayıcıda eşleştirilir/kopyalanır, siteye gelmez)
-  router.get('/admin/ciftler/:id/arw', (req, res, { params }) => {
+  router.get('/admin/ciftler/:id/arw', (req, res, { params, query }) => {
     if (!requireAdmin(req, res)) return;
     const couple = getCoupleOr404(params.id);
-    const favs = db.listFavoritePhotos(couple.id);
+    const onlyNew = query.get('yeni') === '1';
+    const favs = onlyNew ? db.listSwaps(couple.id).filter((s) => s.new_photo_id).map((s) => db.getPhoto(s.new_photo_id)).filter(Boolean) : db.listFavoritePhotos(couple.id);
     const names = favs.length ? appt.selectionNames(favs) : (couple.archived_selection ? couple.archived_selection.split('\n').filter(Boolean).map(appt.serialOf) : []);
     const ex = favs.find((p) => p.original_name && appt.serialOf(p.original_name) !== String(p.original_name).replace(/\.[a-z0-9]{2,5}$/i, ''));
-    html(res, views.arwPage(getContent(), { couple, names, sample: ex ? { from: ex.original_name, to: appt.serialOf(ex.original_name) } : null, csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req) }));
+    html(res, views.arwPage(getContent(), { couple, names, onlyNew, sample: ex ? { from: ex.original_name, to: appt.serialOf(ex.original_name) } : null, csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req) }));
   });
 
   // Seçimini tamamlamış tüm çiftler tek tabloda: Randevu No; Çift; Seri No
@@ -1195,11 +1237,13 @@ function register(router) {
     const gal = galleries.find((g) => g.id === Number(query.get('gal'))) || null;
     const edited = db.listPhotos(couple.id, 'duzenli');
     const favs = all.filter((p) => p.is_fav);
-    const view = query.get('g') === 'fav' ? 'fav' : 'all';
+    const swaps = db.listSwaps(couple.id);
+    const newIds = new Set(swaps.filter((s) => s.new_photo_id).map((s) => s.new_photo_id));
+    const view = query.get('g') === 'fav' ? 'fav' : query.get('g') === 'yeni' && newIds.size ? 'yeni' : 'all';
     html(res, views.coupleDetail(getContent(), {
       couple,
-      galleries, gal,
-      photos: view === 'fav' ? (() => { const ac = couple.album_cover_id && all.find((p) => p.id === couple.album_cover_id); return ac && !ac.is_fav ? [ac, ...favs] : favs; })() : gal ? all.filter((p) => p.gallery_id === gal.id) : all,
+      galleries, gal, swaps, newIds,
+      photos: view === 'yeni' ? all.filter((p) => newIds.has(p.id)) : view === 'fav' ? (() => { const ac = couple.album_cover_id && all.find((p) => p.id === couple.album_cover_id); return ac && !ac.is_fav ? [ac, ...favs] : favs; })() : gal ? all.filter((p) => p.gallery_id === gal.id) : all,
       totalCount: all.length,
       favCount: favs.length,
       view,

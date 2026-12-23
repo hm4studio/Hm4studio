@@ -176,6 +176,15 @@
         "link"
       ],
       "metin": "Merhaba {ad}, albümünüzde istediğiniz değişiklikleri yaptık. Düzeltilen sayfaları panelinizden kontrol edip beğendiyseniz albümünüzü onaylayabilirsiniz: {link}\n\nHM4 Studio"
+    },
+    "karedegisim": {
+      "ad": "hm4_kare_degisim",
+      "degiskenler": [
+        "ad",
+        "sayi",
+        "link"
+      ],
+      "metin": "Merhaba {ad}, albüm seçiminizdeki {sayi} kare baskıya uygun olmadığı için yerine benzer bir kare seçmenizi rica ediyoruz. Panelinizden aynı anın diğer karelerini görüp kolayca seçebilirsiniz: {link}\n\nHM4 Studio"
     }
   },
   "kurallar": {

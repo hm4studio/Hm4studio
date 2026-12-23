@@ -296,17 +296,48 @@ function register(router) {
     if (!photo || photo.couple_id !== req.session.userId || photo.kind === 'duzenli') throw new HttpError(404, 'Bulunamadı');
     const couple = db.getCouple(photo.couple_id);
     if (couple.album_locked) throw new HttpError(409, 'Albüm seçiminiz tamamlandı. Değişiklik için bize yazın.');
+    if (on && db.swapByOld(couple.id, photo.id)) throw new HttpError(409, 'Bu kare için fotoğrafçınız yeni seçim istedi; benzer karelerden birini seçin.');
     if (on && db.favoriteCount(couple.id) >= couple.album_limit) {
       const already = db.listFavoritePhotos(couple.id).some((p) => p.id === photo.id);
       if (!already) throw new HttpError(409, `Albüm sınırına ulaştınız (${couple.album_limit} kare). Eklemek için önce birini çıkarın.`);
     }
     db.setFavorite(photo.couple_id, photo.id, Boolean(on));
+    require('../swaps').onFavorite(couple, photo.id, Boolean(on));
     // İlk kare: "seçmeye başladı" (çift başına bir kez)
     if (on && !db.wasNotified(`secimbasladi:${couple.id}`)) {
       db.markNotified(`secimbasladi:${couple.id}`);
       require('../activity').notify('secim', { coupleId: couple.id, title: 'Fotoğraf seçimi başladı', text: `${couple.name} albüm için fotoğraf seçmeye başladı`, url: `/admin/ciftler/${couple.id}#album`, tag: `secim-${couple.id}`, telegram: false });
     }
-    json(res, { ok: true, on: Boolean(on), count: db.listFavoritePhotos(photo.couple_id).length });
+    json(res, { ok: true, on: Boolean(on), count: db.listFavoritePhotos(photo.couple_id).length, locked: Boolean(db.getCouple(couple.id).album_locked) });
+  });
+
+  // Kare değişimi: fotoğrafçının yenisini istediği kare için benzerlerden seçim
+  router.get('/panel/degistir/:id', (req, res, { params }) => {
+    if (!requireCouple(req, res)) return;
+    const couple = db.getCouple(req.session.userId);
+    const swap = db.getSwap(toId(params.id));
+    if (!swap || swap.couple_id !== couple.id || swap.processed_at) throw new HttpError(404, 'Bulunamadı');
+    const pend = db.pendingSwaps(couple.id);
+    if (swap.new_photo_id) return redirect(res, pend[0] ? `/panel/degistir/${pend[0].id}` : '/panel');
+    const sw = require('../swaps');
+    html(res, require('../views/swaps').couplePage(getContent(), { couple, swap, old: db.getPhoto(swap.old_photo_id), near: sw.neighbors(couple, swap), index: pend.findIndex((s) => s.id === swap.id) + 1, total: pend.length, csrf: req.session.csrf }));
+  });
+  router.post('/panel/degistir/:id', async (req, res, { params }) => {
+    if (req.session?.kind !== 'couple') throw new HttpError(401, 'Oturum gerekli');
+    const form = await readForm(req);
+    checkCsrf(req, form.csrf);
+    const couple = db.getCouple(req.session.userId);
+    const swap = db.getSwap(toId(params.id));
+    if (!swap || swap.couple_id !== couple.id || swap.processed_at) throw new HttpError(404, 'Bulunamadı');
+    const photo = db.getPhoto(toId(form.photo));
+    if (!photo || photo.couple_id !== couple.id || photo.kind === 'duzenli' || photo.id === swap.old_photo_id || db.swapByOld(couple.id, photo.id)) throw new HttpError(400, 'Bu kare seçilemez.');
+    if (!swap.new_photo_id) {
+      db.setFavorite(couple.id, photo.id, true);
+      require('../swaps').fill(couple, swap, photo.id);
+    }
+    const next = db.pendingSwaps(couple.id)[0];
+    setFlash(req, { message: next ? 'Kare değişti. Sıradaki kare için seçim yapın.' : 'Teşekkürler, kareleriniz değişti. Fotoğrafçınıza haber verdik.', type: 'success' });
+    redirect(res, next ? `/panel/degistir/${next.id}` : '/panel');
   });
 
   // Albüm karesine düzenleme notu (yalnızca seçilmiş karelere; tasarım onaylanana kadar değiştirilebilir)

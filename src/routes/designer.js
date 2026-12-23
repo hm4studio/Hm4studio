@@ -71,7 +71,9 @@ function photoSets(couple, set = 'secim') {
     };
   };
   const inList = new Set(list.map((p) => p.id));
-  return { photos: list.map(map), pool: db.listPhotos(couple.id, 'secim').filter((p) => !inList.has(p.id)).map(map) };
+  // Değişen kareler: tasarımda eski kare varsa yenisiyle değiştirilsin
+  const swaps = Object.fromEntries(db.listSwaps(couple.id).filter((s) => s.new_photo_id).map((s) => [s.old_photo_id, s.new_photo_id]));
+  return { photos: list.map(map), pool: db.listPhotos(couple.id, 'secim').filter((p) => !inList.has(p.id)).map(map), swaps };
 }
 const photoList = (couple, set) => photoSets(couple, set).photos;
 

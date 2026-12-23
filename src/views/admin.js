@@ -559,7 +559,7 @@ function panelLoginsPage(c, { couples, year, years, csrf, demoAdmin }) {
 }
 
 // Bildirimi kapalı çifte gitmeyen haberin kısa adı (Bugün ekranı)
-const NOPUSH_TEXT = { albumTasarim: 'Albümü onaya gitti', albumRevize: 'Albüm değişiklikleri onaya gitti', albumSiparis: 'Albüm siparişi onaya gitti', sozlesme: 'Sözleşmesi onaya gitti', fotograflar: 'Seçim fotoğrafları yüklendi', teslim: 'Teslimatı hazır' };
+const NOPUSH_TEXT = { karedegisim: 'Kare değişimi istendi', albumTasarim: 'Albümü onaya gitti', albumRevize: 'Albüm değişiklikleri onaya gitti', albumSiparis: 'Albüm siparişi onaya gitti', sozlesme: 'Sözleşmesi onaya gitti', fotograflar: 'Seçim fotoğrafları yüklendi', teslim: 'Teslimatı hazır' };
 function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selections = [], quotes = [], newLeads = 0, reminders = [], prebookings = [], signed = [], disk = null, adminName = '', checks = [], orderPrompts = [], tasks = [], team = [], couples, monthEvents, upcoming, ym, csrf, flash: f, demoAdmin }) {
   const t = today();
   const tm = addDays(t, 1);
@@ -897,6 +897,20 @@ function appointmentPage(c, { values = {}, action, title, submitLabel, csrf, err
 }
 
 // Kişi kartı özeti, etkinlikler ve ödemeler (çift sayfasında)
+// "Değiştirsin": çiftten seçimdeki kare için yenisini isteme penceresi
+function swapDialog(csrf) {
+  const R = require('../swaps').REASONS;
+  return h`<dialog class="ac-dlg" id="sw-dlg" aria-labelledby="sw-dlg-t">
+    <form method="post" class="ac-dlg__in" data-sw-dlg>${csrfField(csrf)}
+      <h2 id="sw-dlg-t">Bu kare için yeni seçim iste</h2><p class="muted" data-sw-name></p>
+      <div class="sw-reasons" role="radiogroup" aria-label="Sebep">${R.map((r, i) => h`<label><input type="radio" name="reason" value="${r}"${i === 0 ? raw(' checked') : ''}><span>${r}</span></label>`)}</div>
+      <label class="ac-l" for="sw-note">Çifte not <span class="muted">(isteğe bağlı)</span></label>
+      <textarea class="ac-in" id="sw-note" name="note" rows="2" maxlength="300">Yanındaki karelerden birini seçebilirsiniz.</textarea>
+      <p class="muted ac-small">Kare çiftin seçiminden çıkar; seçim kilitliyse yeni kare seçebilmesi için açılır. Çifte bildirim gider.</p>
+      <div class="ac-foot"><button type="button" class="btn btn--outline" data-sw-close>Vazgeç</button><button class="btn btn--danger">Çifte gönder</button></div>
+    </form></dialog>`;
+}
+
 // Çiftin albüm karelerine bıraktığı düzenleme notları (Özet)
 function favNotesBox(couple, csrf) {
   const notes = require('../db').favNotes(couple.id);
@@ -1025,7 +1039,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=134">
+<link rel="stylesheet" href="/css/style.css?v=136">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1211,7 +1225,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=134"></head>
+  <link rel="stylesheet" href="/css/style.css?v=136"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1334,7 +1348,7 @@ function downloadNotes(couple) {
   return h`<ul class="dlnotes">${items.map(([a, b, c2]) => h`<li>${icon('download')}<span><strong>${a}</strong> ${b}${c2 ? h` · <span class="muted">${c2}</span>` : ''}</span></li>`)}</ul>`;
 }
 
-function coupleDetail(c, { couple, galleries = [], gal = null, card, contract: ct = null, selection = [], videos = [], edited = [], albumPages = [], gift = null, deliveries = [], events: evs, payments, photos, totalCount, favCount, view, csrf, flash: f, loginUrl, demoAdmin }) {
+function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newIds = new Set(), card, contract: ct = null, selection = [], videos = [], edited = [], albumPages = [], gift = null, deliveries = [], events: evs, payments, photos, totalCount, favCount, view, csrf, flash: f, loginUrl, demoAdmin }) {
   const base = `/admin/ciftler/${couple.id}`;
   const body = h`
   <div class="container">
@@ -1388,6 +1402,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, card, contract: c
     ${orderRow(couple)}
     ${albumChoiceBox(couple)}
     ${favNotesBox(couple, csrf)}
+    ${require('./swaps').adminBox(couple, swaps, csrf)}
     ${couple.delivery_only ? h`<section class="panel-section dlv-info" aria-labelledby="dlv-info-t">
       <div class="panel-section__head"><h2 class="panel-section__title" id="dlv-info-t">Kişi bilgileri</h2></div>
       <form class="form" method="post" action="/admin/ciftler/${couple.id}/kisi">${csrfField(csrf)}
@@ -1494,10 +1509,11 @@ function coupleDetail(c, { couple, galleries = [], gal = null, card, contract: c
           <button class="btn btn--text btn--sm btn--danger-text" type="submit">${icon('trash')}Galeriyi sil</button>
         </form>
       </div>` : ''}
-      ${galleryTabs(base, view, totalCount, favCount)}
+      ${galleryTabs(base, view, totalCount, favCount, newIds.size)}
+      ${view === 'yeni' ? h`<div class="swnew"><span>Çiftin değiştirdiği kareler. Yalnız bunları işlemeniz yeterli.</span><a class="btn btn--outline btn--sm" href="${base}/yeni-kareler.zip">${icon('download')}Sadece yenileri indir</a><a class="btn btn--outline btn--sm" href="${base}/arw?yeni=1">ARW bul (yeniler)</a></div>` : ''}
       ${photos.length ? h`
       <ul class="tiles" data-gallery>
-        ${photos.map((p) => photoTile(p, { favEndpoint: `${base}/favori`, canDelete: true, csrf, deleteAction: `${base}/fotograflar/${p.id}/sil`, coverAction: `${base}/kapak/${p.id}`, isCover: p.id === couple.cover_photo_id, albumCover: couple.album_cover_id }))}
+        ${photos.map((p) => photoTile(p, { swapAction: couple.album_design_state === 'onaylandi' ? '' : `${base}/degisim/${p.id}`, isNew: newIds.has(p.id) ? (() => { const s = swaps.find((x) => x.new_photo_id === p.id); return s ? `${s.reason} · ${s.old_name || 'eski kare'} yerine` : 'Yeni'; })() : null, favEndpoint: `${base}/favori`, canDelete: true, csrf, deleteAction: `${base}/fotograflar/${p.id}/sil`, coverAction: `${base}/kapak/${p.id}`, isCover: p.id === couple.cover_photo_id, albumCover: couple.album_cover_id }))}
       </ul>` : h`<div class="empty-box">${icon('image')}<p>${view === 'fav' ? 'Bu çift henüz albüm için kare seçmedi.' : 'Henüz fotoğraf yüklenmedi.'}</p></div>`}
     </section>
 
@@ -1639,7 +1655,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, card, contract: c
     </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/panel.js?v=7', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1'] });
+  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/panel.js?v=7', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1'] });
 }
 
 function calendar(c, { couples, monthEvents = [], prebookings = [], monthCounts = {}, ym = today().slice(0, 7), csrf, demoAdmin }) {
@@ -2144,13 +2160,13 @@ function tasksPage(c, { tasks, done, team, couples, who = 0, notices = [], csrf,
 
 // ARW Bulucu: çiftin seçtiği karelerin RAW dosyalarını bilgisayardaki klasörde bulup tek klasöre kopyalar.
 // Dosyalar siteye yüklenmez; eşleştirme ve kopyalama tarayıcıda yapılır (public/js/arw.js).
-function arwPage(c, { couple, names, sample, manual = false, csrf, demoAdmin }) {
+function arwPage(c, { couple, names, sample, manual = false, onlyNew = false, csrf, demoAdmin }) {
   const base = manual ? '/admin/ciftler' : `/admin/ciftler/${couple.id}`;
   const notes = manual ? [] : require('../db').favNotes(couple.id);
   const body = h`
   <div class="container arw" data-arw data-names="${JSON.stringify(names)}" data-couple="${couple.name}"${manual ? raw(' data-manual') : ''}>
     <a class="back-link" href="${manual ? base : `${base}#secim`}">${icon('left')}${manual ? 'Çiftler' : couple.name}</a>
-    <h1 class="page-title">ARW Bulucu</h1>
+    <h1 class="page-title">ARW Bulucu${onlyNew ? h` <span class="muted arw-new">· yalnız değişen kareler (${names.length})</span>` : ''}</h1>
     ${notes.length ? h`<section class="arw-notes" aria-label="Düzenleme notları"><p class="arw-notes__h">${icon('chat')}Çiftin düzenleme notları · ${notes.length}</p>
       <ul>${notes.map((n) => h`<li><b>${require('../appointments').serialOf(n.original_name || '') || n.original_name}</b><span>${[n.fav_tag, n.fav_note].filter(Boolean).join(' · ')}</span></li>`)}</ul></section>` : ''}
     <p class="page-lead">${manual ? 'Elinizdeki seri numarası listesiyle RAW dosyalarını bulup tek klasörde toplar (eski seçimler için).' : 'Çiftin seçtiği karelerin RAW dosyalarını bulup tek klasörde toplar.'}</p>
