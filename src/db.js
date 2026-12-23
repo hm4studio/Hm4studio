@@ -541,6 +541,18 @@ addColumn('favorites', 'note_tag', "TEXT NOT NULL DEFAULT ''");
 addColumn('favorites', 'note_at', 'TEXT');
 addColumn('favorites', 'note_done_at', 'TEXT');
 
+// İş takibi: her etkinliğin paket/hizmetleri birer iş; "yapıldı" işareti burada, teslim süresi paketde (gün)
+addColumn('packages', 'days', 'INTEGER');
+addColumn('tasks', 'job_event', 'INTEGER'); // iş takibinden verilen görev: hangi etkinliğin hangi işi
+addColumn('tasks', 'job_name', 'TEXT');
+db.exec(`
+CREATE TABLE IF NOT EXISTS job_done (
+  event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  job TEXT NOT NULL,
+  done_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (event_id, job)
+);`);
+
 // Kare değişimi: fotoğrafçı seçimdeki bir kare için yenisini ister; çift yenisini seçince yer değiştirir
 db.exec(`
 CREATE TABLE IF NOT EXISTS photo_swaps (
@@ -704,8 +716,14 @@ module.exports = {
   // ── Paketler ──
   listPackages: () => q(`SELECT p.*, (SELECT COUNT(*) FROM events e WHERE e.package = p.name) AS used FROM packages p ORDER BY p.active DESC, p.event_type, p.price, p.name`).all(),
   getPackage: (id) => q('SELECT * FROM packages WHERE id = ?').get(id),
-  addPackage: (x) => Number(q('INSERT INTO packages(name, price, detail, event_type, active) VALUES(?, ?, ?, ?, ?)').run(x.name, x.price, x.detail, x.eventType, x.active ? 1 : 0).lastInsertRowid),
-  updatePackage: (id, x) => q('UPDATE packages SET name = ?, price = ?, detail = ?, event_type = ?, active = ? WHERE id = ?').run(x.name, x.price, x.detail, x.eventType, x.active ? 1 : 0, id),
+  addPackage: (x) => Number(q('INSERT INTO packages(name, price, detail, event_type, active, days) VALUES(?, ?, ?, ?, ?, ?)').run(x.name, x.price, x.detail, x.eventType, x.active ? 1 : 0, x.days ?? null).lastInsertRowid),
+  updatePackage: (id, x) => q('UPDATE packages SET name = ?, price = ?, detail = ?, event_type = ?, active = ?, days = ? WHERE id = ?').run(x.name, x.price, x.detail, x.eventType, x.active ? 1 : 0, x.days ?? null, id),
+  jobDone: (eventIds) => (eventIds.length ? q(`SELECT * FROM job_done WHERE event_id IN (${eventIds.map(() => '?').join(',')})`).all(...eventIds) : []),
+  allJobDone: () => q('SELECT * FROM job_done').all(),
+  jobTasks: (eventIds) => (eventIds.length ? q(`SELECT t.*, m.name AS member_name FROM tasks t LEFT JOIN team m ON m.id = t.member_id WHERE t.job_event IN (${eventIds.map(() => '?').join(',')})`).all(...eventIds) : []),
+  addJobTask: (x) => Number(q('INSERT INTO tasks(couple_id, title, member_id, due_date, job_event, job_name) VALUES(?, ?, ?, ?, ?, ?)').run(x.coupleId, x.title, x.memberId || null, x.dueDate, x.eventId, x.job).lastInsertRowid),
+  setJobTaskDone: (eventId, job, done) => q(`UPDATE tasks SET done_at = ${done ? "COALESCE(done_at, datetime('now'))" : 'NULL'} WHERE job_event = ? AND job_name = ?`).run(eventId, job),
+  setJobDone: (eventId, job, on) => (on ? q('INSERT OR IGNORE INTO job_done(event_id, job) VALUES(?, ?)').run(eventId, job) : q('DELETE FROM job_done WHERE event_id = ? AND job = ?').run(eventId, job)),
   deletePackage: (id) => q('DELETE FROM packages WHERE id = ?').run(id),
   packageNames: () => q("SELECT package, COUNT(*) AS n FROM events WHERE package <> '' GROUP BY package ORDER BY n DESC LIMIT 30").all().map((r) => r.package),
   teamNames: () => q("SELECT DISTINCT team FROM events WHERE team <> '' ORDER BY team").all().map((r) => r.team),

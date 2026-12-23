@@ -89,6 +89,7 @@ function register(router) {
     const t = db.getTask(Number(params.id) || 0);
     if (!t) throw new HttpError(404, 'Bulunamadı');
     db.setTaskDone(t.id, !t.done_at);
+    if (t.job_event && t.job_name) db.setJobDone(t.job_event, t.job_name, !t.done_at); // iş takibindeki iş de yeşile döner
     redirect(res, back(form, '/admin/gorevler'));
   });
   router.post('/admin/gorevler/:id/ertele', async (req, res, { params }) => {

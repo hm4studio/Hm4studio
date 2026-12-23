@@ -4545,3 +4545,45 @@ button.al-starter { background: #fff; font: inherit; text-align: left; cursor: p
 .btn--gold { background: var(--gold, #e3c27a); color: #1f2a3c; border-color: var(--gold, #e3c27a); }
 .btn--gold:disabled { opacity: .5; }
 .cnext[hidden] { display: none !important; }
+/* Çift kartı › İş takibi */
+.jobs__head { display: flex; flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.jobs__prog { display: inline-flex; align-items: center; gap: 10px; }
+.jobs__bar { width: 160px; height: 6px; background: #efebe4; border-radius: 3px; display: block; overflow: hidden; }
+.jobs__bar span { display: block; height: 100%; width: 0; background: #1f8f4e; border-radius: 3px; transition: width .3s; }
+.jobs__prog em { font-style: normal; font-size: .82rem; color: #1f8f4e; font-weight: 600; }
+.jobs__lead { margin: -2px 0 6px; font-size: .86rem; }
+.jobs__ev { border-top: 1px solid var(--hair, #efebe4); padding: 12px 0 6px; }
+.jobs__evh { margin: 0 0 8px; font-size: .86rem; color: var(--muted); }
+.jobs__evh b { color: var(--ink); font-weight: 600; }
+.jobs__l { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.jobs .job { display: inline-flex !important; border-style: solid !important; border-width: 1px !important; border-radius: 10px !important; box-shadow: none !important; align-items: center; gap: 8px; border: 1px solid var(--rule, #e3ded6); border-radius: 10px; padding: 9px 12px; font: inherit; font-size: .9rem; background: #fff; color: var(--ink); cursor: pointer; transition: background .15s, border-color .15s; }
+.jobs .job:hover { border-color: #b9ae9c; }
+.job:disabled { opacity: .6; }
+.job__ck { width: 20px; height: 20px; border-radius: 6px; border: 2px solid #c9c1b4; display: grid; place-items: center; color: transparent; flex-shrink: 0; }
+.job__ck .icon { width: 13px; height: 13px; }
+.job__d { font-size: .76rem; color: var(--muted); }
+.jobs .job.is-done { background: #eaf6ee; border-color: #bfe0cb; color: #1f6b3f; }
+.job.is-done .job__ck { background: #1f8f4e; border-color: #1f8f4e; color: #fff; }
+.job.is-done .job__d { color: #1f8f4e; font-weight: 600; }
+.jobs .job.is-late { background: #fdf3f2; border-color: #f2c9c4; }
+.job.is-late .job__d { color: #b3261e; font-weight: 600; }
+.job.is-soon .job__d { color: #9a6b1f; font-weight: 600; }
+/* Bugün › İşler */
+.duejobs { margin-top: 12px; background: #fff; border: 1px solid var(--rule, #e3ded6); border-radius: 16px; padding: 12px 14px 6px; }
+.duejobs__h { margin: 0 0 4px; font-size: .82rem; font-weight: 600; color: var(--ink-2); }
+.duejobs .is-late { color: #b3261e; }
+.duejobs .is-soon { color: #9a6b1f; }
+.duejobs ul { list-style: none; margin: 0; padding: 0; }
+.duejobs li a { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--hair, #efebe4); color: var(--ink); text-decoration: none; font-size: .9rem; }
+.duejobs li a > span:not(.duejobs__dot) { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duejobs li a em { font-style: normal; font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.duejobs__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.duejobs__dot.is-late { background: #b3261e; }
+.duejobs__dot.is-soon { background: #d9a441; }
+.duejobs__more { margin: 4px 0 6px; font-size: .82rem; }
+.jobs__l li { display: inline-flex; align-items: center; gap: 2px; }
+.job__task { display: inline-flex; align-items: center; gap: 4px; font-size: .72rem; color: var(--ink-2); background: #f2efe9; border-radius: 999px; padding: 2px 8px 2px 6px; }
+.job__task .icon { width: 12px; height: 12px; }
+.job__give { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.job__give .icon { width: 16px; height: 16px; }
+.job__give:hover, .job__give:focus-visible { background: #efebe4; color: var(--ink); }

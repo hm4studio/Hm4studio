@@ -617,6 +617,11 @@ function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selectio
           <span class="aitem__m"><strong>${x.name}</strong><span>${x.text}</span></span>${icon('right')}</a></li>`) : h`<li><span class="aitem"><span class="aitem__av av--ok">${icon('check')}</span><span class="aitem__m"><strong>Bekleyen iş yok</strong><span>Her şey yolunda</span></span></span></li>`}
         ${nChecks ? h`<li><a class="aitem" href="#kontrol" data-open-checks><span class="aitem__av av--cek">${icon('check')}</span><span class="aitem__m"><strong>Yapıldı mı? ${nChecks} iş</strong><span>${checks.map((g) => g.coupleName).slice(0, 3).join(', ')}${checks.length > 3 ? '…' : ''}</span></span>${icon('right')}</a></li>` : ''}
       </ul>
+      ${(() => { const due = require('../isler').dueList(); if (!due.length) return ''; const late = due.filter((j) => j.state === 'late').length; return h`<section class="duejobs" aria-labelledby="dj-t">
+        <p class="duejobs__h" id="dj-t">İşler${late ? h` · <b class="is-late">${late} gecikti</b>` : ''}${due.length - late ? h` · <b class="is-soon">${due.length - late} bu hafta</b>` : ''}</p>
+        <ul>${due.slice(0, 8).map((j) => h`<li><a href="/admin/ciftler/${j.coupleId}#is"><span class="duejobs__dot is-${j.state}" aria-hidden="true"></span><b>${j.coupleName}</b><span>${j.eventType} · ${j.name}</span><em class="is-${j.state}">${j.state === 'late' ? `${-j.left} gün gecikti` : j.left === 0 ? 'bugün son gün' : `${j.left} gün kaldı`}</em></a></li>`)}</ul>
+        ${due.length > 8 ? h`<p class="muted duejobs__more">+${due.length - 8} iş daha</p>` : ''}
+      </section>`; })()}
       ${noPush.length ? h`<section class="nopush" data-outbox data-wa-banner aria-labelledby="nopush-t">
         <p class="nopush__h" id="nopush-t">${icon('bell')}Bildirimleri kapalı · haberleri olmadı</p>
         <ul>${noPush.map((x) => h`<li class="nopush__i" data-outbox-item data-keys="${x.keys.join(',')}">
@@ -897,6 +902,34 @@ function appointmentPage(c, { values = {}, action, title, submitLabel, csrf, err
 }
 
 // Kişi kartı özeti, etkinlikler ve ödemeler (çift sayfasında)
+// Çift kartı › İş takibi: etkinlik etkinlik paket/hizmetler; tıklayınca yapıldı (yeşil)
+const AYK = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const dShort = (d) => (d ? `${Number(d.slice(8, 10))} ${AYK[Number(d.slice(5, 7)) - 1]}${d.slice(0, 4) !== String(new Date().getFullYear()) ? ` ${d.slice(0, 4)}` : ''}` : '');
+function jobsSection(couple, t, csrf) {
+  const pct = t.total ? Math.round((t.doneCount / t.total) * 100) : 0;
+  const open = (j) => (j.base === 'late' ? `${-j.left} gün gecikti` : j.base === 'soon' ? (j.left === 0 ? 'bugün son gün' : `${j.left} gün kaldı`) : j.due ? `son gün ${dShort(j.due)}` : j.shot ? 'teslim süresi yok' : 'çekim bekliyor');
+  const label = (j) => (j.done ? 'Yapıldı' : open(j));
+  return h`<section class="panel-section jobs" aria-labelledby="jobs-t" data-jobs>
+    <div class="panel-section__head jobs__head"><h2 class="panel-section__title" id="jobs-t">İş takibi</h2>
+      <span class="jobs__prog"><span class="jobs__bar"><span data-w="${pct}"></span></span><em data-jobs-count>${t.doneCount} / ${t.total} bitti</em></span></div>
+    <p class="muted jobs__lead">Randevuda işaretlediğiniz paket ve hizmetler. Yaptığınız işe tıklayın, yeşile döner. Son günler Ayarlar › Paketler'deki teslim sürelerinden hesaplanır.</p>
+    ${t.groups.map((g) => h`<div class="jobs__ev"><p class="jobs__evh"><b>${g.event.event_type || 'Etkinlik'}</b>${g.event.event_date ? ` · ${dShort(g.event.event_date)}` : ''}</p>
+      <ul class="jobs__l">${g.jobs.map((j) => h`<li><form method="post" action="/admin/ciftler/${couple.id}/is" class="inline-form" data-job>${csrfField(csrf)}
+        <input type="hidden" name="event" value="${j.eventId}"><input type="hidden" name="job" value="${j.name}"><input type="hidden" name="on" value="${j.done ? '0' : '1'}">
+        <button type="submit" class="job is-${j.state}" data-prev="${j.base}" data-label="${open(j)}" aria-pressed="${j.done ? 'true' : 'false'}" title="${j.done ? 'Yapılmadı olarak işaretle' : 'Yapıldı olarak işaretle'}"><span class="job__ck" aria-hidden="true">${icon('check')}</span><span class="job__n">${j.name}</span><span class="job__d">${label(j)}</span>${j.task && !j.done ? h`<span class="job__task" title="Görevler'de">${icon('tasks')}${dShort(j.task.due_date)}${j.task.member_name ? ` · ${j.task.member_name.split(' ')[0]}` : ''}</span>` : ''}</button>
+      </form>${!j.done && !j.task ? h`<button type="button" class="job__give" data-jobtask data-event="${j.eventId}" data-job="${j.name}" data-due="${j.due || ''}" data-title="${g.event.event_type || 'Etkinlik'} · ${j.name}" aria-label="${j.name} işini görev olarak ver" title="Görev olarak ver">${icon('tasks')}</button>` : ''}</li>`)}</ul></div>`)}
+  </section>
+  <dialog class="ac-dlg" id="jt-dlg" aria-labelledby="jt-dlg-t">
+    <form method="post" action="/admin/ciftler/${couple.id}/is/gorev" class="ac-dlg__in">${csrfField(csrf)}
+      <input type="hidden" name="event"><input type="hidden" name="job">
+      <h2 id="jt-dlg-t">Görev olarak ver</h2><p class="muted" data-jt-title></p>
+      <label class="ac-l" for="jt-due">Ne zamana kadar</label><input class="ac-in" id="jt-due" type="date" name="due" required>
+      <label class="ac-l" for="jt-mem">Kime</label><select class="ac-in" id="jt-mem" name="member"><option value="">Bana</option>${require('../db').listTeam().filter((m) => m.active).map((m) => h`<option value="${m.id}">${m.name}</option>`)}</select>
+      <p class="muted ac-small">Görevler'de görünür; görev tamamlanınca bu iş de yeşile döner.</p>
+      <div class="ac-foot"><button type="button" class="btn btn--outline" data-jt-close>Vazgeç</button><button class="btn btn--primary">Görevi ekle</button></div>
+    </form></dialog>`;
+}
+
 // "Değiştirsin": çiftten seçimdeki kare için yenisini isteme penceresi
 function swapDialog(csrf) {
   const R = require('../swaps').REASONS;
@@ -1039,7 +1072,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=136">
+<link rel="stylesheet" href="/css/style.css?v=139">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1225,7 +1258,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=136"></head>
+  <link rel="stylesheet" href="/css/style.css?v=139"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1349,6 +1382,7 @@ function downloadNotes(couple) {
 }
 
 function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newIds = new Set(), card, contract: ct = null, selection = [], videos = [], edited = [], albumPages = [], gift = null, deliveries = [], events: evs, payments, photos, totalCount, favCount, view, csrf, flash: f, loginUrl, demoAdmin }) {
+  const isTrack = require('../isler').forCouple(couple.id);
   const base = `/admin/ciftler/${couple.id}`;
   const body = h`
   <div class="container">
@@ -1393,10 +1427,11 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
     ${downloadNotes(couple)}
 
     <nav class="cd-tabs" data-cd-tabs aria-label="Çift sayfası bölümleri" hidden>
-      ${[['ozet', 'Özet'], ...(couple.delivery_only ? [] : [['odeme', 'Sözleşme ve ödeme']]), ['foto', `Fotoğraflar${totalCount + edited.length ? ` ${totalCount + edited.length}` : ''}`], ['album', 'Albüm'], ['video', `Video${videos.length ? ` ${videos.length}` : ''}`], ['teslim', 'Teslim'], ['ayar', 'Ayarlar']]
+      ${[['ozet', 'Özet'], ...(isTrack.total ? [['is', `İş takibi${isTrack.total - isTrack.doneCount ? ` ${isTrack.total - isTrack.doneCount}` : ' ✓'}`]] : []), ...(couple.delivery_only ? [] : [['odeme', 'Sözleşme ve ödeme']]), ['foto', `Fotoğraflar${totalCount + edited.length ? ` ${totalCount + edited.length}` : ''}`], ['album', 'Albüm'], ['video', `Video${videos.length ? ` ${videos.length}` : ''}`], ['teslim', 'Teslim'], ['ayar', 'Ayarlar']]
         .map(([k, l]) => h`<a href="#${k}" data-tab="${k}">${l}</a>`)}
     </nav>
 
+    ${isTrack.total ? h`<div class="cd-pane" data-pane="is">${jobsSection(couple, isTrack, csrf)}</div>` : ''}
     <div class="cd-pane" data-pane="ozet">
     ${journey.adminBlock(c, { couple, card, contract: ct, events: evs, totalCount, favCount }, { showRoad: false })}
     ${orderRow(couple)}
@@ -1655,7 +1690,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
     </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/panel.js?v=7', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1'] });
+  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/panel.js?v=7', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1', '/js/isler.js?v=3'] });
 }
 
 function calendar(c, { couples, monthEvents = [], prebookings = [], monthCounts = {}, ym = today().slice(0, 7), csrf, demoAdmin }) {
@@ -2753,6 +2788,7 @@ function packagesPage(c, { packages, pkg, csrf, flash: f, demoAdmin }) {
         <div class="field"><label for="k-price">Fiyat (₺)</label><input id="k-price" name="price" type="text" inputmode="numeric" value="${x.price ? x.price.toLocaleString('tr-TR') : ''}" data-money></div>
         <div class="field"><label for="k-type">Etkinlik türü</label><select id="k-type" name="eventType"><option value="">Hepsi</option>${types.map((t) => h`<option${t === x.event_type ? raw(' selected') : ''}>${t}</option>`)}</select></div>
       </div>
+      <div class="field"><label for="k-days">Teslim süresi <span class="muted">(çekimden sonra kaç gün · iş takibi için, boş bırakılabilir)</span></label><input id="k-days" name="days" type="text" inputmode="numeric" maxlength="3" value="${x.days || ''}" placeholder="Örn. 30"></div>
       <div class="field"><label for="k-detail">İçerik</label><textarea id="k-detail" name="detail" rows="5" maxlength="1500" placeholder="Fotoğraf sayısı, çekim süresi, klip, albüm ölçüsü…">${x.detail || ''}</textarea></div>
       <label class="check"><input type="checkbox" name="active" value="1"${x.active === 0 ? '' : raw(' checked')}><span>Randevu formunda göster</span></label>
       <div class="appt-actions"><button class="btn btn--primary" type="submit">${submit}</button>${pkg ? h`<a class="btn btn--text" href="/admin/paketler">Vazgeç</a>` : ''}</div>
@@ -2769,7 +2805,7 @@ function packagesPage(c, { packages, pkg, csrf, flash: f, demoAdmin }) {
           <li class="pkg${x.active ? '' : ' is-off'}${pkg && pkg.id === x.id ? ' is-current' : ''}">
             <div class="pkg__main">
               <span class="pkg__name">${x.name}</span>
-              <span class="pkg__meta">${x.event_type || 'Tüm etkinlikler'}${x.used ? `, ${x.used} randevuda kullanıldı` : ''}${x.active ? '' : ', gizli'}</span>
+              <span class="pkg__meta">${x.event_type || 'Tüm etkinlikler'}${x.days ? ` · teslim ${x.days} gün` : ''}${x.used ? `, ${x.used} randevuda kullanıldı` : ''}${x.active ? '' : ', gizli'}</span>
               ${x.detail ? h`<p class="pkg__detail">${x.detail}</p>` : ''}
             </div>
             <span class="pkg__price">${x.price ? tl(x.price) : '—'}</span>

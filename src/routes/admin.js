@@ -358,6 +358,35 @@ function register(router) {
     await require('../zip').streamZip(res, entries).catch(() => res.destroy());
   });
 
+  // İş takibi: işi yapıldı / yapılmadı işaretle
+  router.post('/admin/ciftler/:id/is', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    const ev = db.listEvents(couple.id).find((e) => e.id === toId(form.event));
+    const job = String(form.job || '').trim();
+    if (!ev || !require('../isler').partsOf(ev.package).includes(job)) throw new HttpError(404, 'İş bulunamadı');
+    db.setJobDone(ev.id, job, form.on === '1');
+    db.setJobTaskDone(ev.id, job, form.on === '1'); // bu işten verilmiş görev de kapanır / açılır
+    if (String(req.headers.accept || '').includes('application/json')) { const t = require('../isler').forCouple(couple.id); return json(res, { ok: true, done: form.on === '1', doneCount: t.doneCount, total: t.total }); }
+    redirect(res, `/admin/ciftler/${couple.id}#is`);
+  });
+
+  // İş takibi: işi görev olarak ver (Görevler'de görünür, tamamlanınca iş yeşile döner)
+  router.post('/admin/ciftler/:id/is/gorev', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    const ev = db.listEvents(couple.id).find((e) => e.id === toId(form.event));
+    const job = String(form.job || '').trim();
+    if (!ev || !require('../isler').partsOf(ev.package).includes(job)) throw new HttpError(404, 'İş bulunamadı');
+    const due = /^\d{4}-\d{2}-\d{2}$/.test(form.due || '') ? form.due : new Date(Date.now() + (3 + 24 * 7) * 3600e3).toISOString().slice(0, 10);
+    const member = db.listTeam().find((m) => m.id === Number(form.member));
+    if (!db.jobTasks([ev.id]).some((t) => t.job_name === job && !t.done_at)) db.addJobTask({ coupleId: couple.id, eventId: ev.id, job, title: `${ev.event_type || 'Etkinlik'} · ${job} · ${couple.name}`, memberId: member ? member.id : null, dueDate: due });
+    setFlash(req, { message: `“${job}” görev olarak eklendi${member ? ` (${member.name})` : ''}.`, type: 'success' });
+    redirect(res, `/admin/ciftler/${couple.id}#is`);
+  });
+
   // Çiftin düzenleme notu: yapıldı işareti
   router.post('/admin/ciftler/:id/not/:pid', async (req, res, { params }) => {
     const form = await formGuard(req, res);
@@ -698,7 +727,8 @@ function register(router) {
   // ── Paketler ──
   function readPackage(form) {
     const types = getContent().appointments?.eventTypes || [];
-    return { name: cleanText(form.name, 80), price: appt.money(form.price), detail: String(form.detail || '').replace(/\r\n/g, '\n').trim().slice(0, 1500), eventType: types.includes(form.eventType) ? form.eventType : '', active: form.active === '1' };
+    const dd = Number.parseInt(String(form.days || '').replace(/\D/g, ''), 10);
+    return { days: dd > 0 && dd <= 730 ? dd : null, name: cleanText(form.name, 80), price: appt.money(form.price), detail: String(form.detail || '').replace(/\r\n/g, '\n').trim().slice(0, 1500), eventType: types.includes(form.eventType) ? form.eventType : '', active: form.active === '1' };
   }
   router.get('/admin/paketler', (req, res, { query }) => {
     if (!requireAdmin(req, res)) return;
