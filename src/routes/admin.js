@@ -857,6 +857,16 @@ function register(router) {
     redirect(res, `/admin/ciftler/${couple.id}`);
   });
 
+  // Aile galerisi: stüdyo paylaşımı kapatır / izin verir
+  router.post('/admin/ciftler/:id/aile-galerisi', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    db.blockShare(couple.id, form.blocked === '1');
+    setFlash(req, { message: form.blocked === '1' ? 'Aile galerisi kapatıldı; link çalışmaz.' : 'Aile galerisine yeniden izin verildi.', type: 'success' });
+    redirect(res, `/admin/ciftler/${couple.id}`);
+  });
+
   // Teslim ayarları: tutanak kalemleri, metni, dosyaların saklanma süresi
   router.get('/admin/teslim-ayarlari', (req, res) => {
     if (!requireAdmin(req, res)) return;

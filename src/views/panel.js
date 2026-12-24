@@ -447,6 +447,15 @@ function couplePanel(c, { couple, cover = null, strip = [], card = null, events 
 
     ${c.contact?.whatsapp && String(c.contact.whatsapp).replace(/\D/g, '').length > 9 ? h`<section class="chelp"><div><b>Bir sorunuz mu var?</b><span>Stüdyoya doğrudan yazabilirsiniz.</span></div><a class="btn" href="https://wa.me/${String(c.contact.whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(`Merhaba, ben ${couple.name}. `)}" target="_blank" rel="noopener">${icon('whatsapp')}WhatsApp'tan yazın</a></section>` : ''}
 
+    ${(editedCount || videoCount) && !(require('../db').getShare(couple.id) || {}).blocked ? (() => {
+      const sh = require('../db').getShare(couple.id);
+      return h`<section class="panel-section" id="aile" aria-labelledby="aile-t">
+      <div class="panel-section__head"><h2 class="panel-section__title" id="aile-t">Ailenizle paylaşın</h2></div>
+      <p class="muted">Fotoğraflarınızı ve videonuzu şifreli bir linkle ailenize ve arkadaşlarınıza gönderin.${sh && sh.active && sh.views ? ` Şimdiye kadar ${sh.views} kez açıldı.` : ''}</p>
+      <a class="btn btn--outline" href="/panel/paylas">${icon('send')}${sh ? 'Paylaşım linki' : 'Link oluştur'}</a>
+    </section>`;
+    })() : ''}
+
     ${gifts ? h`<section class="panel-section gift-share" id="hediye" aria-labelledby="gift-title">
       <div class="panel-section__head"><h2 class="panel-section__title" id="gift-title">Sevdiklerinize hediyeniz</h2></div>
       <p>Yakında evlenecek arkadaşlarınıza bizden bir hediye gönderin: <strong>${gifts.settings.gift}</strong>. Her kupon tek kişi içindir.</p>

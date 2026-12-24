@@ -86,6 +86,22 @@ addColumn('couples', 'phone', 'TEXT');
 addColumn('couples', 'wa_optin', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('couples', 'stage_changed_at', 'TEXT');
 addColumn('photos', 'uploaded_on', 'TEXT');
+// Aile galerisi: çiftin şifreli paylaşım linki (düzenlenmiş fotoğraflar + video)
+db.exec(`
+CREATE TABLE IF NOT EXISTS share_links (
+  couple_id INTEGER PRIMARY KEY REFERENCES couples(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  pin TEXT NOT NULL,
+  photos INTEGER NOT NULL DEFAULT 1,
+  videos INTEGER NOT NULL DEFAULT 1,
+  allow_dl INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  blocked INTEGER NOT NULL DEFAULT 0,
+  views INTEGER NOT NULL DEFAULT 0,
+  last_view TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);`);
+
 // İş takibi: çekim sonrası "yapıldı mı?" kontrolleri ve görevler
 db.exec(`CREATE TABLE IF NOT EXISTS checks (
   id INTEGER PRIMARY KEY,
@@ -718,6 +734,13 @@ module.exports = {
   getPackage: (id) => q('SELECT * FROM packages WHERE id = ?').get(id),
   addPackage: (x) => Number(q('INSERT INTO packages(name, price, detail, event_type, active, days) VALUES(?, ?, ?, ?, ?, ?)').run(x.name, x.price, x.detail, x.eventType, x.active ? 1 : 0, x.days ?? null).lastInsertRowid),
   updatePackage: (id, x) => q('UPDATE packages SET name = ?, price = ?, detail = ?, event_type = ?, active = ?, days = ? WHERE id = ?').run(x.name, x.price, x.detail, x.eventType, x.active ? 1 : 0, x.days ?? null, id),
+  getShare: (coupleId) => q('SELECT * FROM share_links WHERE couple_id = ?').get(coupleId) || null,
+  shareByToken: (token) => q('SELECT * FROM share_links WHERE token = ?').get(token) || null,
+  createShare: (coupleId, token, pin) => q('INSERT OR IGNORE INTO share_links(couple_id, token, pin) VALUES(?, ?, ?)').run(coupleId, token, pin),
+  updateShare: (coupleId, x) => q('UPDATE share_links SET photos = ?, videos = ?, allow_dl = ?, active = ? WHERE couple_id = ?').run(x.photos ? 1 : 0, x.videos ? 1 : 0, x.allowDl ? 1 : 0, x.active ? 1 : 0, coupleId),
+  renewShare: (coupleId, token, pin) => q('UPDATE share_links SET token = ?, pin = ?, views = 0, last_view = NULL WHERE couple_id = ?').run(token, pin, coupleId),
+  blockShare: (coupleId, blocked) => q('UPDATE share_links SET blocked = ? WHERE couple_id = ?').run(blocked ? 1 : 0, coupleId),
+  shareViewed: (coupleId) => q("UPDATE share_links SET views = views + 1, last_view = datetime('now') WHERE couple_id = ?").run(coupleId),
   jobDone: (eventIds) => (eventIds.length ? q(`SELECT * FROM job_done WHERE event_id IN (${eventIds.map(() => '?').join(',')})`).all(...eventIds) : []),
   allJobDone: () => q('SELECT * FROM job_done').all(),
   jobTasks: (eventIds) => (eventIds.length ? q(`SELECT t.*, m.name AS member_name FROM tasks t LEFT JOIN team m ON m.id = t.member_id WHERE t.job_event IN (${eventIds.map(() => '?').join(',')})`).all(...eventIds) : []),

@@ -154,7 +154,7 @@ ${csrf ? h`<meta name="csrf-token" content="${csrf}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500;600&family=Geist:wght@300;400;500;600&display=swap">
-<link rel="stylesheet" href="/css/style.css?v=139">
+<link rel="stylesheet" href="/css/style.css?v=140">
 <link rel="stylesheet" href="/css/tema.css">
 </head>
 <body class="${bodyClass}">
@@ -286,4 +286,4 @@ function flash(message, type = 'info') {
 }
 
 module.exports = {
-  businessJsonLd, demoBanner, wordmark, links, publicLayout, panelLayout, button, sectionHead, placeholder, portfolioGrid, statusBar, flash, icon, h, raw };
+  head, businessJsonLd, demoBanner, wordmark, links, publicLayout, panelLayout, button, sectionHead, placeholder, portfolioGrid, statusBar, flash, icon, h, raw };

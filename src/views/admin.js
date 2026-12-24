@@ -1072,7 +1072,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=139">
+<link rel="stylesheet" href="/css/style.css?v=140">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1258,7 +1258,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=139"></head>
+  <link rel="stylesheet" href="/css/style.css?v=140"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1369,6 +1369,19 @@ function downloadAccess(couple, csrf) {
   </form>`;
 }
 
+// Aile galerisi: çift link oluşturduysa durumu ve stüdyonun kapatma anahtarı
+function shareAccess(couple, csrf) {
+  const s = require('../db').getShare(couple.id);
+  if (!s) return '';
+  const on = s.active && !s.blocked;
+  return h`<form class="dlacc${on ? ' is-open' : ''}" method="post" action="/admin/ciftler/${couple.id}/aile-galerisi">
+    <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="blocked" value="${s.blocked ? '0' : '1'}">
+    ${icon(on ? 'team' : 'lock')}
+    <span><strong>Aile galerisi ${s.blocked ? 'sizin tarafınızdan kapatıldı' : s.active ? 'açık' : 'çift tarafından kapatıldı'}</strong> · ${s.views} kez açıldı${s.blocked ? '' : h` <span class="muted">· şifre ${s.pin}</span>`}</span>
+    <button class="btn btn--${s.blocked ? 'outline' : 'text'} btn--sm" type="submit">${s.blocked ? 'Paylaşıma izin ver' : 'Paylaşımı kapat'}</button>
+  </form>`;
+}
+
 // Çiftin indirmeleri ve orijinal temizliği (yöneticiye not)
 function downloadNotes(couple) {
   const st = require('../purge').statusFor(couple);
@@ -1424,6 +1437,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
     })()}
     ${flashBlock(f)}
     ${downloadAccess(couple, csrf)}
+    ${shareAccess(couple, csrf)}
     ${downloadNotes(couple)}
 
     <nav class="cd-tabs" data-cd-tabs aria-label="Çift sayfası bölümleri" hidden>
