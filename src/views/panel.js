@@ -449,11 +449,18 @@ function couplePanel(c, { couple, cover = null, strip = [], card = null, events 
 
     ${(editedCount || videoCount) && !(require('../db').getShare(couple.id) || {}).blocked ? (() => {
       const sh = require('../db').getShare(couple.id);
-      return h`<section class="panel-section" id="aile" aria-labelledby="aile-t">
-      <div class="panel-section__head"><h2 class="panel-section__title" id="aile-t">Ailenizle paylaşın</h2></div>
-      <p class="muted">Fotoğraflarınızı ve videonuzu şifreli bir linkle ailenize ve arkadaşlarınıza gönderin.${sh && sh.active && sh.views ? ` Şimdiye kadar ${sh.views} kez açıldı.` : ''}</p>
-      <a class="btn btn--outline" href="/panel/paylas">${icon('send')}${sh ? 'Paylaşım linki' : 'Link oluştur'}</a>
-    </section>`;
+      const pics = require('../db').listPhotos(couple.id, 'duzenli');
+      const two = [pics.find((p) => p.id === couple.cover_photo_id) || pics[0], pics[1]].filter(Boolean);
+      const st = !sh ? 'Şifreli özel sayfanız hazır' : !sh.active ? 'Paylaşım şu an kapalı' : sh.views ? `Paylaşım açık · ${sh.views} kez açıldı` : 'Paylaşım açık · henüz açılmadı';
+      return h`<a class="fshare" id="aile" href="/panel/paylas">
+      ${two.length ? h`<span class="fshare__st${two.length === 1 ? ' is-one' : ''}">${two.slice().reverse().map((p) => h`<img src="/m/${p.id}/thumb?v=${ver(p)}" alt="" loading="lazy" decoding="async">`)}</span>` : ''}
+      <span class="fshare__m">
+        <span class="fshare__k">Aile galerisi</span>
+        <span class="fshare__t">Sevdiklerinizle paylaşın</span>
+        <span class="fshare__p">${st}</span>
+        <span class="fshare__a">${sh ? 'Linki gönder' : 'Link oluştur'} ›</span>
+      </span>
+    </a>`;
     })() : ''}
 
     ${gifts ? h`<section class="panel-section gift-share" id="hediye" aria-labelledby="gift-title">
