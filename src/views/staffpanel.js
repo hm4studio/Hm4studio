@@ -100,7 +100,7 @@ function calendarPage(c, ctx, { ym, sel, today, events, pre }) {
       <div class="stf-cal__nav"><a href="/personel/takvim?ay=${shift(-1)}" aria-label="Önceki ay">${icon('left')}</a><b>${AY[m - 1]} ${y}</b><a href="/personel/takvim?ay=${shift(1)}" aria-label="Sonraki ay">${icon('right')}</a></div>
       <div class="stf-grid">${['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'].map((x) => h`<s>${x}</s>`)}${Array.from({ length: lead }, () => h`<i></i>`)}${cells.map((d) => {
         const k = on(d).length;
-        return h`<a class="${k > 1 ? 'two' : k ? 'one' : ''}${d === sel ? ' sel' : ''}${d === today ? ' is-today' : ''}" href="/personel/takvim?ay=${ym}&g=${d}#gun">${Number(d.slice(8))}</a>`;
+        return h`<a class="${k > 1 ? 'two' : k ? 'one' : ''}${d === sel ? ' is-sel' : ''}${d === today ? ' is-today' : ''}" href="/personel/takvim?ay=${ym}&g=${d}#gun">${Number(d.slice(8))}</a>`;
       })}</div>
       <p class="stf-lg"><span class="one"></span>1 çekim <span class="two"></span>2+ çekim <span></span>boş</p>
       <form method="get" action="/personel/takvim" class="stf-jump"><label for="stf-d">Tarihe git</label><input id="stf-d" type="date" name="g" data-jump></form>
