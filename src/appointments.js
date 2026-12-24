@@ -60,6 +60,7 @@ function readEvents(form, content) {
       price: money(f('price')),
       team: '',
       teamIds: [].concat(f('team') || []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 20),
+      duties: Object.fromEntries([].concat(f('team') || []).map(Number).filter((n) => Number.isInteger(n) && n > 0).map((id) => [id, require('./personel').DUTIES.includes(f(`duty_${id}`)) ? f(`duty_${id}`) : ''])),
     };
     const empty = !e.eventType && !e.eventDate && !e.venue && !e.package && !e.price && !e.packageDetail;
     if (!empty) list.push(e);
@@ -132,6 +133,7 @@ function formValues(k, events = [], teamOf = () => []) {
     [`ev${i}_id`]: e.id, [`ev${i}_type`]: e.event_type, [`ev${i}_date`]: e.event_date || '', [`ev${i}_time`]: e.start_time, [`ev${i}_flex`]: e.flex || '',
     [`ev${i}_city`]: e.city, [`ev${i}_venue`]: e.venue, [`ev${i}_package`]: e.package, [`ev${i}_detail`]: e.package_detail,
     [`ev${i}_price`]: e.price || '', [`ev${i}_team`]: teamOf(e.id),
+    ...Object.fromEntries(require('./db').eventCrew(e.id).map((m) => [`ev${i}_duty_${m.id}`, m.duty])),
   }));
   return v;
 }

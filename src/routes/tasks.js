@@ -59,6 +59,7 @@ function register(router) {
     const couple = db.getCouple(k.couple_id);
     db.addTask({ coupleId: k.couple_id, checkId: k.id, title: `${k.title} · ${couple ? couple.name : ''}`.replace(/ · $/, ''), memberId: member ? member.id : null, dueDate: okDate(form.due) || addDays(today(), 7) });
     db.resolveCheck(k.id, 'task');
+    if (member) require('../personel').push(member.id, 'Yeni görev', `${k.title} · ${couple ? couple.name : ''}`, '/personel/gorevler');
     setFlash(req, { message: `Görev eklendi${member ? `: ${member.name}` : ''}.`, type: 'success' });
     redirect(res, back(form, '/admin#kontrol'));
   });
@@ -80,6 +81,7 @@ function register(router) {
     const member = db.listTeam().find((m) => m.id === Number(form.memberId));
     const couple = form.coupleId ? db.getCouple(Number(form.coupleId)) : null;
     db.addTask({ coupleId: couple ? couple.id : null, title: couple ? `${title} · ${couple.name}` : title, memberId: member ? member.id : null, dueDate: okDate(form.due) || addDays(today(), 7) });
+    if (member) require('../personel').push(member.id, 'Yeni görev', couple ? `${title} · ${couple.name}` : title, '/personel/gorevler');
     setFlash(req, { message: member && member.phone ? `Görev eklendi. ${member.name.split(' ')[0]} kişisine WhatsApp'tan haber verin.` : 'Görev eklendi.', type: 'success' });
     redirect(res, '/admin/gorevler');
   });

@@ -86,6 +86,31 @@ addColumn('couples', 'phone', 'TEXT');
 addColumn('couples', 'wa_optin', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('couples', 'stage_changed_at', 'TEXT');
 addColumn('photos', 'uploaded_on', 'TEXT');
+// Personel paneli: giriş linki, yetkiler, çekimdeki görev, "çekimi yaptım" bildirimi ve flash bellek teslimi
+addColumn('team', 'access_token', 'TEXT');
+addColumn('team', 'access_role', "TEXT NOT NULL DEFAULT 'cekim'");
+addColumn('team', 'perms', 'TEXT');
+addColumn('team', 'last_seen', 'TEXT');
+addColumn('event_team', 'duty', "TEXT NOT NULL DEFAULT ''");
+addColumn('event_team', 'claimed_at', 'TEXT');
+db.exec(`
+CREATE TABLE IF NOT EXISTS staff_sessions (
+  id_hash TEXT PRIMARY KEY,
+  member_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+  csrf TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS flash_jobs (
+  id INTEGER PRIMARY KEY,
+  couple_id INTEGER NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+  member_id INTEGER REFERENCES team(id) ON DELETE SET NULL,
+  items TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'istendi',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  ready_at TEXT, sent_at TEXT, done_at TEXT
+);`);
+
 // Aile galerisi: çiftin şifreli paylaşım linki (düzenlenmiş fotoğraflar + video)
 db.exec(`
 CREATE TABLE IF NOT EXISTS share_links (
@@ -622,7 +647,7 @@ module.exports = {
     WHERE e.event_date IS NOT NULL ${memberId ? 'AND x.member_id = ?' : ''} ORDER BY e.event_date DESC`).all(...(memberId ? [memberId] : [])),
   archivedAssignments: (memberId = null) => q(`SELECT member_id, event_date, event_type, couple_name, amount, -id AS event_id, NULL AS couple_id, 1 AS archived FROM staff_archive ${memberId ? 'WHERE member_id = ?' : ''} ORDER BY event_date DESC`).all(...(memberId ? [memberId] : [])),
   confirmShoot: (eventId, memberId = null) => q(`UPDATE event_team SET done_at = date('now', '+3 hours') WHERE event_id = ? AND done_at IS NULL ${memberId ? 'AND member_id = ?' : ''}`).run(...(memberId ? [eventId, memberId] : [eventId])).changes,
-  unconfirmShoot: (eventId, memberId) => q('UPDATE event_team SET done_at = NULL WHERE event_id = ? AND member_id = ?').run(eventId, memberId).changes,
+  unconfirmShoot: (eventId, memberId) => q('UPDATE event_team SET done_at = NULL, claimed_at = NULL WHERE event_id = ? AND member_id = ?').run(eventId, memberId).changes,
   archiveAssignment: (a) => q('INSERT INTO staff_archive(member_id, event_date, event_type, couple_name, amount) VALUES(?, ?, ?, ?, ?)').run(a.member_id, a.event_date, a.event_type || '', a.couple_name || '', a.amount),
   setAssignmentFee: (eventId, memberId, fee) => q('UPDATE event_team SET fee = ? WHERE event_id = ? AND member_id = ?').run(fee, eventId, memberId),
   staffPayments: (memberId = null) => q(`SELECT * FROM staff_payments ${memberId ? 'WHERE member_id = ?' : ''} ORDER BY paid_on DESC, id DESC`).all(...(memberId ? [memberId] : [])),
@@ -734,6 +759,36 @@ module.exports = {
   getPackage: (id) => q('SELECT * FROM packages WHERE id = ?').get(id),
   addPackage: (x) => Number(q('INSERT INTO packages(name, price, detail, event_type, active, days) VALUES(?, ?, ?, ?, ?, ?)').run(x.name, x.price, x.detail, x.eventType, x.active ? 1 : 0, x.days ?? null).lastInsertRowid),
   updatePackage: (id, x) => q('UPDATE packages SET name = ?, price = ?, detail = ?, event_type = ?, active = ?, days = ? WHERE id = ?').run(x.name, x.price, x.detail, x.eventType, x.active ? 1 : 0, x.days ?? null, id),
+  setStaffAccess: (id, token, role, perms) => q('UPDATE team SET access_token = ?, access_role = ?, perms = ? WHERE id = ?').run(token, role, perms, id),
+  memberByToken: (token) => q('SELECT * FROM team WHERE access_token = ? AND active = 1').get(token) || null,
+  addStaffSession: (idHash, memberId, csrf, expires) => { q('DELETE FROM staff_sessions WHERE expires_at < ?').run(Date.now()); q('INSERT INTO staff_sessions(id_hash, member_id, csrf, expires_at) VALUES(?, ?, ?, ?)').run(idHash, memberId, csrf, expires); },
+  getStaffSession: (idHash) => q('SELECT s.* FROM staff_sessions s JOIN team t ON t.id = s.member_id WHERE s.id_hash = ? AND s.expires_at > ? AND t.active = 1').get(idHash, Date.now()) || null,
+  dropStaffSession: (idHash) => q('DELETE FROM staff_sessions WHERE id_hash = ?').run(idHash),
+  dropStaffSessions: (memberId) => { q('DELETE FROM staff_sessions WHERE member_id = ?').run(memberId); q("DELETE FROM push_subs WHERE kind = 'staff' AND user_id = ?").run(memberId); },
+  touchStaff: (id) => q("UPDATE team SET last_seen = datetime('now') WHERE id = ?").run(id),
+  // Personelin göreceği çekimler: hiçbir para alanı seçilmez
+  staffEvents: (memberId = null) => q(`SELECT e.id, e.couple_id, e.event_type, e.event_date, e.start_time, e.city, e.venue, e.package, e.team, e.flex, c.name AS couple_name
+      ${memberId ? ', x.duty, x.done_at, x.claimed_at' : ''} FROM events e JOIN couples c ON c.id = e.couple_id ${memberId ? 'JOIN event_team x ON x.event_id = e.id AND x.member_id = ?' : ''}
+      ORDER BY e.event_date, e.start_time, e.id`).all(...(memberId ? [memberId] : [])),
+  eventCrew: (eventId) => q('SELECT t.id, t.name, x.duty, x.done_at, x.claimed_at FROM event_team x JOIN team t ON t.id = x.member_id WHERE x.event_id = ? ORDER BY t.name').all(eventId),
+  setDuty: (eventId, memberId, duty) => q('UPDATE event_team SET duty = ? WHERE event_id = ? AND member_id = ?').run(duty, eventId, memberId),
+  claimShoot: (eventId, memberId) => q("UPDATE event_team SET claimed_at = datetime('now') WHERE event_id = ? AND member_id = ? AND done_at IS NULL AND claimed_at IS NULL").run(eventId, memberId).changes,
+  claimedShoots: () => q(`SELECT x.event_id, x.member_id, t.name AS member_name, e.event_type, e.event_date, e.couple_id, c.name AS couple_name FROM event_team x
+      JOIN team t ON t.id = x.member_id JOIN events e ON e.id = x.event_id JOIN couples c ON c.id = e.couple_id WHERE x.claimed_at IS NOT NULL AND x.done_at IS NULL ORDER BY e.event_date`).all(),
+  memberTasks: (memberId) => q(`SELECT k.*, c.name AS couple_name FROM tasks k LEFT JOIN couples c ON c.id = k.couple_id
+      WHERE k.member_id = ? AND (k.done_at IS NULL OR k.done_at >= datetime('now', '-30 days')) ORDER BY k.done_at IS NOT NULL, k.due_date`).all(memberId),
+  addFlash: (coupleId, memberId, items) => Number(q('INSERT INTO flash_jobs(couple_id, member_id, items) VALUES(?, ?, ?)').run(coupleId, memberId, items).lastInsertRowid),
+  getFlashJob: (id) => q('SELECT f.*, c.name AS couple_name, t.name AS member_name FROM flash_jobs f JOIN couples c ON c.id = f.couple_id LEFT JOIN team t ON t.id = f.member_id WHERE f.id = ?').get(id) || null,
+  flashOfCouple: (coupleId) => q('SELECT f.*, t.name AS member_name FROM flash_jobs f LEFT JOIN team t ON t.id = f.member_id WHERE f.couple_id = ? ORDER BY f.id DESC LIMIT 1').get(coupleId) || null,
+  flashOfMember: (memberId) => q(`SELECT f.*, c.name AS couple_name FROM flash_jobs f JOIN couples c ON c.id = f.couple_id WHERE f.member_id = ? AND (f.status != 'teslim' OR f.done_at >= datetime('now', '-30 days')) ORDER BY f.status = 'teslim', f.id`).all(memberId),
+  openFlash: () => q("SELECT f.*, c.name AS couple_name, t.name AS member_name FROM flash_jobs f JOIN couples c ON c.id = f.couple_id LEFT JOIN team t ON t.id = f.member_id WHERE f.status != 'teslim' ORDER BY f.id").all(),
+  setFlashItems: (id, items) => q('UPDATE flash_jobs SET items = ? WHERE id = ?').run(items, id),
+  setFlashStatus: (id, status, note = '') => q(`UPDATE flash_jobs SET status = ?, note = ?,
+      ready_at = CASE WHEN ? = 'kontrol' THEN datetime('now') ELSE ready_at END,
+      sent_at = CASE WHEN ? = 'cift' THEN datetime('now') ELSE sent_at END,
+      done_at = CASE WHEN ? = 'teslim' THEN datetime('now') ELSE done_at END WHERE id = ?`).run(status, note, status, status, status, id),
+  deleteFlash: (id) => q('DELETE FROM flash_jobs WHERE id = ?').run(id),
+  markDelivered: (coupleId) => q("UPDATE couples SET delivered_at = COALESCE(delivered_at, datetime('now')) WHERE id = ?").run(coupleId),
   getShare: (coupleId) => q('SELECT * FROM share_links WHERE couple_id = ?').get(coupleId) || null,
   shareByToken: (token) => q('SELECT * FROM share_links WHERE token = ?').get(token) || null,
   createShare: (coupleId, token, pin) => q('INSERT OR IGNORE INTO share_links(couple_id, token, pin) VALUES(?, ?, ?)').run(coupleId, token, pin),
@@ -899,6 +954,7 @@ module.exports = {
   deleteProjectPhoto: (id) => q('DELETE FROM project_photos WHERE id = ?').run(id),
   setDeliveryOnly: (id, x) => q('UPDATE couples SET delivery_only = ?, season = ?, event_type = ?, dlv_video = ?, album_limit = ? WHERE id = ?').run(x.on ? 1 : 0, x.season || '', x.eventType || '', x.video ? 1 : 0, x.limit, id),
   addTask: (x) => Number(q('INSERT INTO tasks(couple_id, check_id, title, member_id, due_date) VALUES(?, ?, ?, ?, ?)').run(x.coupleId || null, x.checkId || null, x.title, x.memberId || null, x.dueDate).lastInsertRowid),
+  lastTask: () => q('SELECT * FROM tasks ORDER BY id DESC LIMIT 1').get(),
   getTask: (id) => q('SELECT * FROM tasks WHERE id = ?').get(id),
   openTasks: () => q(`SELECT k.*, c.name AS couple_name, t.name AS member_name, t.phone AS member_phone, t.active AS member_active, t.wa_optin AS member_optin
     FROM tasks k LEFT JOIN couples c ON c.id = k.couple_id LEFT JOIN team t ON t.id = k.member_id

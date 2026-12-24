@@ -71,6 +71,34 @@ function gridPage(c, { people, week, year, years, today, csrf, flash: f, demoAdm
   return panelLayout(c, { title: 'Ekip', csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=1'] });
 }
 
+// Personel paneli: giriş linki ve yetkiler
+function panelBox(member, csrf) {
+  const P = require('../personel');
+  const can = P.permsOf(member);
+  const url = member.access_token ? P.link(member) : '';
+  const role = P.TEMPLATES[member.access_role] ? member.access_role : 'cekim';
+  const msg = url ? `Merhaba ${member.name.split(' ')[0]}, HM4 Studio personel panelin hazır. Bu linke dokununca giriş yaparsın (kimseyle paylaşma):\n${url}` : '';
+  const hidden = h`<input type="hidden" name="csrf" value="${csrf}">`;
+  const last = member.last_seen ? new Date(`${member.last_seen.replace(' ', 'T')}Z`).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  return h`<details class="tmk-box tmk-panel" id="panel"${url ? '' : raw(' open')}>
+    <summary><b>${icon('lock')}Personel paneli</b><span class="muted">${!url ? 'kapalı' : `${P.TEMPLATES[role].label} · ${last ? `son giriş ${last}` : 'henüz giriş yapmadı'}`}</span></summary>
+    ${url ? h`<div class="tm-acts"><a class="btn btn--wa btn--sm" href="https://wa.me/${member.phone || ''}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${icon('whatsapp')}Giriş linkini gönder</a>
+      <button type="button" class="btn btn--outline btn--sm" data-copy="${url}">${icon('copy')}Linki kopyala</button></div>
+    <p class="muted tmk-url">${url}</p>
+    <form method="post" action="/admin/ekip/${member.id}/panel" class="tmk-perms">${hidden}<input type="hidden" name="what" value="perms">
+      ${P.PERMS.map(([k, label, sub]) => h`<label class="shr-opt"><span><strong>${label}</strong>${sub ? h`<small>${sub}</small>` : ''}</span><input type="checkbox" name="perms[]" value="${k}"${can[k] ? raw(' checked') : ''}></label>`)}
+      <p class="muted">${icon('lock')} Paket fiyatı, kapora, çiftin ödemeleri ve alacaklar hiçbir yetkiyle görünmez.</p>
+      <button class="btn btn--primary btn--sm" type="submit">Yetkileri kaydet</button>
+    </form>` : ''}
+    <div class="tmk-tpl">
+      <span class="muted">${url ? 'Hazır şablon uygula:' : 'Hangi yetkiyle açılsın?'}</span>
+      ${Object.entries(P.TEMPLATES).map(([k, t]) => h`<form method="post" action="/admin/ekip/${member.id}/panel">${hidden}<input type="hidden" name="what" value="${k}"><button class="btn btn--outline btn--sm" type="submit">${t.label}</button></form>`)}
+      ${url ? h`<form method="post" action="/admin/ekip/${member.id}/panel" data-confirm="Yeni link oluşturulsun mu? Eski link ve açık oturumlar kapanır.">${hidden}<input type="hidden" name="what" value="yenile"><button class="btn btn--text btn--sm" type="submit">${icon('refresh')}Linki yenile</button></form>
+      <form method="post" action="/admin/ekip/${member.id}/panel" data-confirm="${member.name} personel panelinden çıkarılsın mı?">${hidden}<input type="hidden" name="what" value="kapat"><button class="btn btn--text btn--sm btn--danger-text" type="submit">Paneli kapat</button></form>` : ''}
+    </div>
+  </details>`;
+}
+
 // Kişinin kartı: sezon özeti, çekim günleri, liste, türler
 function cardPage(c, { member, acc, year, years, today, csrf, flash: f, demoAdmin }) {
   const s = season(acc, year, today);
@@ -102,6 +130,7 @@ function cardPage(c, { member, acc, year, years, today, csrf, flash: f, demoAdmi
         ${member.notes ? h`<p class="tmk-notes">${member.notes}</p>` : ''}</div>
       <div class="tm-acts">${member.phone ? h`<a class="btn btn--wa btn--sm" href="https://wa.me/${member.phone}" target="_blank" rel="noopener">${icon('whatsapp')}WhatsApp</a>` : ''}<a class="btn btn--outline btn--sm" href="/admin/ekip?duzenle=${member.id}">Düzenle</a></div></div>
     ${admin.flashBlock(f)}
+    ${panelBox(member, csrf)}
     <div class="tm-seg"><nav class="ac-chips" aria-label="Personel"><a href="/admin/ekip/${member.id}${qs}" aria-current="page">Kart</a><a href="/admin/ekip/${member.id}/hesap">Hesap${acc.balance > 0 ? h` <b class="tm-due">${tl(acc.balance)}</b>` : ''}</a></nav>${seasonSelect(years, year, `/admin/ekip/${member.id}`)}</div>
     <div class="ac-k ac-k--4 tm-k">
       <div><small>${year} sezonu çekim</small><b>${s.count}</b><i>${s.doneCount} yapıldı${s.openCount ? ` · ${s.openCount} planlı` : ''}</i></div>
@@ -123,7 +152,7 @@ function cardPage(c, { member, acc, year, years, today, csrf, flash: f, demoAdmi
       </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: `${member.name} · Ekip`, csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=1'] });
+  return panelLayout(c, { title: `${member.name} · Ekip`, csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=1', '/js/admin.js?v=9'] });
 }
 
 module.exports = { gridPage, cardPage, season, strip, mondayOf, addD };

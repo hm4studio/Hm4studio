@@ -617,6 +617,7 @@ function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selectio
           <span class="aitem__m"><strong>${x.name}</strong><span>${x.text}</span></span>${icon('right')}</a></li>`) : h`<li><span class="aitem"><span class="aitem__av av--ok">${icon('check')}</span><span class="aitem__m"><strong>Bekleyen iş yok</strong><span>Her şey yolunda</span></span></span></li>`}
         ${nChecks ? h`<li><a class="aitem" href="#kontrol" data-open-checks><span class="aitem__av av--cek">${icon('check')}</span><span class="aitem__m"><strong>Yapıldı mı? ${nChecks} iş</strong><span>${checks.map((g) => g.coupleName).slice(0, 3).join(', ')}${checks.length > 3 ? '…' : ''}</span></span>${icon('right')}</a></li>` : ''}
       </ul>
+      ${staffNews(csrf)}
       ${(() => { const due = require('../isler').dueList(); if (!due.length) return ''; const late = due.filter((j) => j.state === 'late').length; return h`<section class="duejobs" aria-labelledby="dj-t">
         <p class="duejobs__h" id="dj-t">İşler${late ? h` · <b class="is-late">${late} gecikti</b>` : ''}${due.length - late ? h` · <b class="is-soon">${due.length - late} bu hafta</b>` : ''}</p>
         <ul>${due.slice(0, 8).map((j) => h`<li><a href="/admin/ciftler/${j.coupleId}#is"><span class="duejobs__dot is-${j.state}" aria-hidden="true"></span><b>${j.coupleName}</b><span>${j.eventType} · ${j.name}</span><em class="is-${j.state}">${j.state === 'late' ? `${-j.left} gün gecikti` : j.left === 0 ? 'bugün son gün' : `${j.left} gün kaldı`}</em></a></li>`)}</ul>
@@ -757,10 +758,10 @@ function eventBlock(c, values, i, n, team = [], packages = []) {
       const list = team.filter((m) => m.active || chosen.has(m.id));
       return h`<div class="field ev-team">
         <span class="ev-team__label">Ekip <span class="muted">(seçilen kişiye görev mesajı gider)</span></span>
-        ${list.length ? h`<div class="ev-team__list">${list.map((m) => h`<label class="ev-team__item">
+        ${list.length ? h`<div class="ev-team__list">${list.map((m) => h`<div class="ev-team__row"><label class="ev-team__item">
           <input type="checkbox" name="${id('team')}[]" value="${m.id}"${chosen.has(m.id) ? raw(' checked') : ''}>
           <span>${m.name}${m.role ? h` <span class="muted">· ${m.role}</span>` : ''}${m.phone ? '' : h` <span class="muted">· telefon yok</span>`}</span>
-        </label>`)}</div>` : h`<p class="muted ev-team__empty">Ekip listeniz boş. <a href="/admin/ekip" target="_blank" rel="noopener">Ekip sayfasından</a> personel ekleyin.</p>`}
+        </label><select class="ev-team__duty" name="${id(`duty_${m.id}`)}" aria-label="${m.name} görevi"><option value="">Görev</option>${require('../personel').DUTIES.map((d) => h`<option${values[`ev${i}_duty_${m.id}`] === d ? raw(' selected') : ''}>${d}</option>`)}</select></div>`)}</div>` : h`<p class="muted ev-team__empty">Ekip listeniz boş. <a href="/admin/ekip" target="_blank" rel="noopener">Ekip sayfasından</a> personel ekleyin.</p>`}
       </div>`;
     })()}
     <div class="field"><label for="${id('detail')}">Paket detayı ve istekler</label><textarea id="${id('detail')}" name="${id('detail')}" rows="3" maxlength="1500" placeholder="Bu gün için özel istekler, çekim süresi, ek hizmetler…">${v('detail')}</textarea></div>
@@ -1072,7 +1073,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=141">
+<link rel="stylesheet" href="/css/style.css?v=142">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1258,7 +1259,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=141"></head>
+  <link rel="stylesheet" href="/css/style.css?v=142"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1369,6 +1370,50 @@ function downloadAccess(couple, csrf) {
   </form>`;
 }
 
+// Flash bellek teslimi: iste → personel hazırlar → stüdyo kontrol eder → çift onaylar
+function flashBox(couple, csrf) {
+  const db = require('../db');
+  const P = require('../personel');
+  const job = db.flashOfCouple(couple.id);
+  const base = `/admin/ciftler/${couple.id}/flash`;
+  const hidden = h`<input type="hidden" name="csrf" value="${csrf}">`;
+  const act = (what, label, cls = 'outline', confirm = '') => h`<form method="post" action="${base}" class="inline-form"${confirm ? raw(` data-confirm="${confirm}"`) : ''}>${hidden}<input type="hidden" name="what" value="${what}"><button class="btn btn--${cls} btn--sm" type="submit">${label}</button></form>`;
+  const team = db.listTeam().filter((m) => m.active && m.access_token);
+  if (!job) return h`<details class="flbox" id="flash"><summary>${icon('gift')}<strong>Flash bellek teslimi</strong><span class="muted">istenmedi</span></summary>
+    ${team.length ? h`<form method="post" action="${base}" class="flbox__new">${hidden}<input type="hidden" name="what" value="iste">
+      <label>Kim hazırlasın? <select name="member">${team.map((m) => h`<option value="${m.id}">${m.name}</option>`)}</select></label>
+      <button class="btn btn--primary btn--sm" type="submit">Teslimi iste</button></form>`
+      : h`<p class="muted">Önce <a href="/admin/ekip">Ekip</a> sayfasından bir personelin panelini açın.</p>`}</details>`;
+  const items = P.itemsOf(job);
+  const n = items.filter((x) => x.done).length;
+  const who = job.member_name || 'Personel';
+  const st = { istendi: `${who} hazırlıyor · ${n}/${items.length}`, kontrol: `${who} hazırladı, kontrolünüzü bekliyor`, cift: 'çiftin onayında', teslim: 'teslim edildi' }[job.status];
+  const due = require('../access').downloadState(couple).remaining;
+  return h`<details class="flbox is-${job.status}" id="flash"${job.status === 'kontrol' ? raw(' open') : ''}><summary>${icon('gift')}<strong>Flash bellek teslimi</strong><span class="muted">${st}</span></summary>
+    ${job.note ? h`<p class="flbox__note">${job.note}</p>` : ''}
+    <ul class="flbox__list">${items.map((x) => h`<li class="${x.done ? 'on' : ''}"><span>${x.label}</span><b>${x.done ? '✓' : '—'}</b></li>`)}</ul>
+    ${due && job.status !== 'teslim' ? h`<p class="flbox__due">${icon('alert')}Bu çiftin kalan ödemesi var: <b>${tl(due)}</b></p>` : ''}
+    <div class="flbox__acts">
+      ${job.status === 'kontrol' ? h`${act('cifte', 'Çifte onaya gönder', 'primary')}
+        <form method="post" action="${base}" class="flbox__back">${hidden}<input type="hidden" name="what" value="geri"><input name="note" maxlength="200" placeholder="Ne eksik?" aria-label="Geri yollama notu"><button class="btn btn--outline btn--sm" type="submit">Geri yolla</button></form>` : ''}
+      ${job.status === 'cift' ? act('teslim', 'Teslim edildi say', 'outline', 'Çiftin onayı beklenmeden teslim edildi olarak işaretlensin mi?') : ''}
+      ${job.status === 'teslim' ? act('iptal', 'Yeni teslim iste', 'text') : act('iptal', 'Talebi iptal et', 'text', 'Flash teslim talebi silinsin mi?')}
+    </div></details>`;
+}
+
+// Bugün: personelin bildirdiği çekimler ve kontrol bekleyen flash bellekler
+function staffNews(csrf) {
+  const db = require('../db');
+  const claims = db.claimedShoots();
+  const flash = db.openFlash().filter((j) => j.status === 'kontrol' || /^Çift:/.test(j.note));
+  if (!claims.length && !flash.length) return '';
+  return h`<section class="duejobs" aria-label="Personelden gelenler"><p class="duejobs__h">Personelden gelenler</p><ul>
+    ${flash.map((j) => h`<li><a href="/admin/ciftler/${j.couple_id}#flash"><span class="duejobs__dot is-soon" aria-hidden="true"></span><b>${j.couple_name}</b><span>Flash bellek · ${j.member_name || ''}</span><em class="is-soon">kontrol et</em></a></li>`)}
+    ${claims.map((x) => h`<li class="claim"><span class="duejobs__dot is-soon" aria-hidden="true"></span><b>${x.member_name}</b><span>${x.couple_name} · ${x.event_type || 'Etkinlik'} · çekimi yaptım</span>
+      <form method="post" action="/admin/ekip/${x.member_id}/onay/${x.event_id}" class="inline-form">${csrfField(csrf)}<input type="hidden" name="back" value="/admin"><button class="btn btn--outline btn--sm" type="submit">Onayla</button></form></li>`)}
+  </ul></section>`;
+}
+
 // Aile galerisi: çift link oluşturduysa durumu ve stüdyonun kapatma anahtarı
 function shareAccess(couple, csrf) {
   const s = require('../db').getShare(couple.id);
@@ -1438,6 +1483,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
     ${flashBlock(f)}
     ${downloadAccess(couple, csrf)}
     ${shareAccess(couple, csrf)}
+    ${flashBox(couple, csrf)}
     ${downloadNotes(couple)}
 
     <nav class="cd-tabs" data-cd-tabs aria-label="Çift sayfası bölümleri" hidden>

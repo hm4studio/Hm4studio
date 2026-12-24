@@ -331,6 +331,25 @@ function nextStep(couple, { events, totalCount, favCount, editedCount, videoCoun
 }
 
 // Durum: sıradaki adım, iş durumu, randevular, ödeme; en altta bildirim ayarları ve çıkış
+// Flash bellek teslimi: çift dosyaları kontrol edip onaylar
+function flashConfirm(couple, csrf) {
+  const db = require('../db');
+  const job = db.flashOfCouple(couple.id);
+  if (!job || job.status !== 'cift') return '';
+  const items = require('../personel').itemsOf(job);
+  return h`<section class="panel-section flc" id="flash" aria-labelledby="flc-t">
+    <div class="panel-section__head"><h2 class="panel-section__title" id="flc-t">Flash belleğiniz hazır</h2></div>
+    <p class="muted">Belleği teslim alınca dosyaları açıp kontrol edin, sonra onaylayın.</p>
+    <ul class="flbox__list">${items.map((x) => h`<li class="on"><span>${x.label}</span><b>✓</b></li>`)}</ul>
+    <form method="post" action="/panel/flash" data-confirm="Flash belleği teslim aldığınızı ve dosyaların tam olduğunu onaylıyor musunuz?"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="what" value="onay">
+      <button class="btn btn--primary" type="submit">${icon('check')}Teslim aldım, dosyalar tamam</button></form>
+    <details class="flc__miss"><summary>Eksik var</summary>
+      <form method="post" action="/panel/flash"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="what" value="eksik">
+        <textarea name="note" rows="2" maxlength="200" required placeholder="Hangi dosya eksik ya da açılmıyor?" aria-label="Eksik notu"></textarea>
+        <button class="btn btn--outline btn--sm" type="submit">Stüdyoya bildir</button></form></details>
+  </section>`;
+}
+
 function couplePanel(c, { couple, cover = null, strip = [], card = null, events = [], totalCount = 0, favCount = 0, editedCount = 0, videoCount = 0, gifts = null, deliveries = [], reviewLink = '', csrf, flash: f }) {
   const pendSwaps = require('../db').listSwaps(couple.id).filter((s) => !s.new_photo_id);
   if (couple.delivery_only) events = [];
@@ -365,6 +384,7 @@ function couplePanel(c, { couple, cover = null, strip = [], card = null, events 
     </section>
     <div class="cgrid">
     ${pendSwaps.length ? require('./swaps').homeCard(pendSwaps) : ''}
+    ${flashConfirm(couple, csrf)}
     <section class="cnext${step.done ? ' is-done' : ''}${step.accent ? ' cnext--accent' : ''}"${pendSwaps.length ? raw(' hidden') : ''} aria-labelledby="now-title">
       <div class="cnext__body">
         <p class="cnext__k">${step.eyebrow || (step.href ? 'Sıradaki adım' : 'Durum')}</p>

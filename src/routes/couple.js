@@ -372,6 +372,29 @@ function register(router) {
   });
 
   // Albüm seçimini tamamla (kilitle)
+  // Flash bellek onayı
+  router.post('/panel/flash', async (req, res) => {
+    if (!requireCouple(req, res)) return;
+    const form = await readForm(req);
+    checkCsrf(req, form.csrf);
+    const couple = db.getCouple(req.session.userId);
+    const job = couple && db.flashOfCouple(couple.id);
+    if (!job || job.status !== 'cift') return redirect(res, '/panel');
+    const tell = (title, body) => { try { require('../push').notify('admin', 0, { title, body, url: `/admin/ciftler/${couple.id}#flash` }); } catch { /* önemli değil */ } };
+    if (form.what === 'onay') {
+      db.setFlashStatus(job.id, 'teslim');
+      db.markDelivered(couple.id);
+      tell('Teslim onaylandı', `${couple.name} flash belleği teslim aldı.`);
+      setFlash(req, { message: 'Teşekkür ederiz. Teslimat onaylandı.', type: 'success' });
+    } else {
+      const note = `Çift: ${String(form.note || '').replace(/\s+/g, ' ').trim().slice(0, 200)}`;
+      db.setFlashStatus(job.id, 'kontrol', note);
+      tell('Flash bellekte eksik', `${couple.name} · ${note}`);
+      setFlash(req, { message: 'Notunuz stüdyoya iletildi.', type: 'success' });
+    }
+    redirect(res, '/panel');
+  });
+
   router.post('/panel/album-tamamla', async (req, res) => {
     if (!requireCouple(req, res)) return;
     const form = await readForm(req);

@@ -12,6 +12,7 @@ const router = createRouter();
 require('./src/routes/public').register(router);
 require('./src/routes/couple').register(router);
 require('./src/routes/share').register(router);
+require('./src/routes/staffpanel').register(router);
 require('./src/routes/admin').register(router);
 require('./src/routes/feedback').register(router);
 require('./src/routes/leads').register(router);

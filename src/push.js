@@ -79,7 +79,7 @@ async function sendOne(sub, message) {
 
 // kind: 'couple' (userId = çift) veya 'admin' (tüm yöneticiler)
 function notify(kind, userId, { title, body, url = kind === 'admin' ? '/admin' : '/panel', tag }) {
-  const subs = kind === 'admin' ? db.listPushSubs('admin') : db.listPushSubs('couple', userId);
+  const subs = kind === 'admin' ? db.listPushSubs('admin') : db.listPushSubs(kind, userId);
   if (!subs.length) return Promise.resolve([]);
   return Promise.all(subs.map((s) => sendOne(s, { title, body, url, tag })));
 }

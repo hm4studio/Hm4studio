@@ -6,6 +6,10 @@ const { json, readJson, HttpError } = require('../http');
 const { checkCsrf } = require('./guards');
 
 function who(req) {
+  if (String(req.headers.referer || '').includes('/personel')) {
+    const m = require('../personel').session(req);
+    if (m) { require('../personel').checkCsrf(m, req.headers['x-csrf-token']); return { kind: 'staff', userId: m.id }; }
+  }
   const k = req.session?.kind;
   if (k !== 'couple' && k !== 'admin') throw new HttpError(401, 'Oturum gerekli');
   checkCsrf(req);

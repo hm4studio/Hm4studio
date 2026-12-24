@@ -210,6 +210,8 @@ function register(router) {
       let id;
       if (e.id && existing.has(e.id)) { db.updateEvent(e.id, e); id = e.id; kept.add(id); } else id = db.addEvent(coupleId, e);
       const added = db.setEventTeam(id, e.teamIds);
+      for (const [mid, duty] of Object.entries(e.duties || {})) db.setDuty(id, Number(mid), duty);
+      for (const mid of added) if (e.eventDate) require('../personel').push(mid, 'Yeni çekim', `${db.getCouple(coupleId).name} · ${e.eventType || 'Etkinlik'} · ${e.eventDate}`);
       if (added.length) { events.teamAssigned(id, added); notified += added.length; }
     }
     for (const id of existing.keys()) if (!kept.has(id)) db.deleteEvent(id);
@@ -383,6 +385,7 @@ function register(router) {
     const due = /^\d{4}-\d{2}-\d{2}$/.test(form.due || '') ? form.due : new Date(Date.now() + (3 + 24 * 7) * 3600e3).toISOString().slice(0, 10);
     const member = db.listTeam().find((m) => m.id === Number(form.member));
     if (!db.jobTasks([ev.id]).some((t) => t.job_name === job && !t.done_at)) db.addJobTask({ coupleId: couple.id, eventId: ev.id, job, title: `${ev.event_type || 'Etkinlik'} · ${job} · ${couple.name}`, memberId: member ? member.id : null, dueDate: due });
+    if (member) require('../personel').push(member.id, 'Yeni görev', `${job} · ${couple.name}`, '/personel/gorevler');
     setFlash(req, { message: `“${job}” görev olarak eklendi${member ? ` (${member.name})` : ''}.`, type: 'success' });
     redirect(res, `/admin/ciftler/${couple.id}#is`);
   });
@@ -537,6 +540,34 @@ function register(router) {
     const year = /^\d{4}$/.test(query.get('sezon') || '') ? query.get('sezon') : t.slice(0, 4);
     html(res, require('../views/team').cardPage(getContent(), { member, acc, year, years: seasonYears(acc.rows, t.slice(0, 4)), today: t, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
   });
+  // Personel paneli: aç / yetki / linki yenile / kapat
+  router.post('/admin/ekip/:id/panel', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const P = require('../personel');
+    const m = db.getMember(toId(params.id));
+    if (!m) throw new HttpError(404, 'Bulunamadı');
+    const what = String(form.what || '');
+    let msg = 'Yetkiler kaydedildi.';
+    if (what === 'perms') {
+      const perms = [].concat(form.perms || []).filter((k) => P.PERMS.some(([x]) => x === k));
+      db.setStaffAccess(m.id, m.access_token, m.access_role || 'cekim', JSON.stringify(perms));
+    } else if (P.TEMPLATES[what]) {
+      db.setStaffAccess(m.id, m.access_token || P.newToken(), what, JSON.stringify(P.TEMPLATES[what].perms));
+      msg = `${P.TEMPLATES[what].label} yetkileri uygulandı.`;
+    } else if (what === 'yenile') {
+      db.setStaffAccess(m.id, P.newToken(), m.access_role || 'cekim', m.perms);
+      db.dropStaffSessions(m.id);
+      msg = 'Yeni giriş linki oluşturuldu.';
+    } else if (what === 'kapat') {
+      db.setStaffAccess(m.id, null, m.access_role || 'cekim', m.perms);
+      db.dropStaffSessions(m.id);
+      msg = 'Personel paneli kapatıldı.';
+    }
+    setFlash(req, { message: msg, type: 'success' });
+    redirect(res, `/admin/ekip/${m.id}#panel`);
+  });
+
   router.get('/admin/ekip/:id/hesap', (req, res, { params }) => {
     if (!requireAdmin(req, res)) return;
     const member = db.getMember(toId(params.id));
@@ -583,7 +614,7 @@ function register(router) {
     if (!member) throw new HttpError(404, 'Bulunamadı');
     db.confirmShoot(toId(params.eventId), member.id);
     setFlash(req, { message: 'Çekim onaylandı; hakediş hesaba yazıldı.', type: 'success' });
-    redirect(res, `/admin/ekip/${member.id}/hesap#gorevler`);
+    redirect(res, backTo(form.back, `/admin/ekip/${member.id}/hesap#gorevler`));
   });
   router.post('/admin/ekip/:id/onay/:eventId/geri', async (req, res, { params }) => {
     const form = await formGuard(req, res);
@@ -855,6 +886,43 @@ function register(router) {
     db.setDownloadOverride(couple.id, form.on === '1');
     setFlash(req, { message: form.on === '1' ? 'İndirme açıldı; çift fotoğraflarını indirebilir.' : 'İndirme kapatıldı; ödeme tamamlanınca kendiliğinden açılır.', type: 'success' });
     redirect(res, `/admin/ciftler/${couple.id}`);
+  });
+
+  // Flash bellek teslimi
+  router.post('/admin/ciftler/:id/flash', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const P = require('../personel');
+    const couple = getCoupleOr404(params.id);
+    const job = db.flashOfCouple(couple.id);
+    const what = String(form.what || '');
+    let msg = '';
+    if (what === 'iste' && !job) {
+      const m = db.getMember(Number(form.member) || 0);
+      if (!m) throw new HttpError(404, 'Personel bulunamadı');
+      db.addFlash(couple.id, m.id, JSON.stringify(P.flashItems(couple.id)));
+      P.push(m.id, 'Flash bellek hazırlanacak', couple.name, '/personel/teslim');
+      msg = `${m.name} kişisine teslim hazırlığı gönderildi.`;
+    } else if (job && what === 'cifte' && job.status === 'kontrol') {
+      db.setFlashStatus(job.id, 'cift');
+      try { require('../push').notify('couple', couple.id, { title: 'Flash belleğiniz hazır', body: 'Dosyalarınızı kontrol edip panelinizden onaylayın.', url: '/panel' }); } catch { /* önemli değil */ }
+      msg = 'Çiftin onayına gönderildi.';
+    } else if (job && what === 'geri' && job.status === 'kontrol') {
+      const note = String(form.note || '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Listeyi tekrar kontrol edin.';
+      db.setFlashItems(job.id, JSON.stringify(P.itemsOf(job).map((x) => ({ ...x, done: false }))));
+      db.setFlashStatus(job.id, 'istendi', note);
+      if (job.member_id) P.push(job.member_id, 'Flash bellek geri geldi', `${couple.name}: ${note}`, '/personel/teslim');
+      msg = 'Personele geri yollandı.';
+    } else if (job && what === 'teslim' && job.status === 'cift') {
+      db.setFlashStatus(job.id, 'teslim');
+      db.markDelivered(couple.id);
+      msg = 'Teslim edildi olarak işaretlendi.';
+    } else if (job && what === 'iptal') {
+      db.deleteFlash(job.id);
+      msg = 'Teslim kaydı kaldırıldı.';
+    }
+    if (msg) setFlash(req, { message: msg, type: 'success' });
+    redirect(res, `/admin/ciftler/${couple.id}#flash`);
   });
 
   // Aile galerisi: stüdyo paylaşımı kapatır / izin verir
