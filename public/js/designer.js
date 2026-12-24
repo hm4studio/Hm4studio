@@ -1865,4 +1865,25 @@
   if (!byId('sortMode').value) byId('sortMode').value = 'time';
   if (local) { render(); histReset(); status('Cihazınızdan fotoğraf ekleyin ya da yukarıdan bir çift seçin.'); }
   else { load('', false).then(() => psPoll()); }
+  // Görsel gelmezse (zayıf bağlantı, sunucu meşgul) kendiliğinden yeniden dene: sayfayı kapatıp açmak gerekmesin
+  const tries = new Map();
+  function retryImg(im) {
+    const url = new URL(im.src, location.href);
+    if (!url.pathname.startsWith('/m/')) return;
+    url.searchParams.delete('t');
+    const key = url.href;
+    const n = tries.get(key) || 0;
+    if (n >= 5) { status('Bazı görseller yüklenemedi. İnterneti kontrol edip sayfayı yenileyin.'); return; }
+    tries.set(key, n + 1);
+    setTimeout(() => {
+      if (!im.isConnected) return;
+      url.searchParams.set('t', Date.now());
+      im.src = url.href;
+    }, 700 * 2 ** n);
+  }
+  const retryBroken = () => { tries.clear(); document.querySelectorAll('img').forEach((im) => { if (im.src && im.complete && !im.naturalWidth) retryImg(im); }); };
+  document.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') retryImg(e.target); }, true);
+  document.addEventListener('load', (e) => { if (e.target && e.target.tagName === 'IMG' && e.target.src) { const u = new URL(e.target.src, location.href); u.searchParams.delete('t'); tries.delete(u.href); } }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) retryBroken(); });
+  window.addEventListener('online', retryBroken);
 }());
