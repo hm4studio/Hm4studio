@@ -118,7 +118,7 @@ function couplePage(c, { couple, share, url, counts, nodl, csrf, flash: f }) {
       <button class="btn btn--text btn--sm" type="submit">${icon('refresh')}Linki ve şifreyi yenile</button>
     </form>`}
   </section>`;
-  return coupleShell(c, { couple, page: 'durum', csrf, flash: f, body, scripts: ['/js/panel.js?v=7', '/js/misafir.js?v=1'] });
+  return coupleShell(c, { couple, page: 'durum', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=8', '/js/misafir.js?v=1'] });
 }
 
 module.exports = { pinPage, galleryPage, couplePage };

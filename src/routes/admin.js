@@ -348,6 +348,17 @@ function register(router) {
     setFlash(req, { message: 'Çifte yeni kare seçmesi için istek gönderildi.', type: 'success' });
     redirect(res, `/admin/ciftler/${couple.id}?g=fav#foto`);
   });
+  // "Bilerek böyle": bu karede çifte uyarı çıkmaz
+  router.post('/admin/ciftler/:id/uyari/:pid', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    const photo = db.getPhoto(toId(params.pid));
+    if (!photo || photo.couple_id !== couple.id) throw new HttpError(404, 'Bulunamadı');
+    db.setPhotoWarnOk(photo.id, form.ok === '1');
+    setFlash(req, { message: form.ok === '1' ? 'Bilerek işaretlendi; bu karede uyarı çıkmaz.' : 'İşaret kaldırıldı.', type: 'success' });
+    redirect(res, `/admin/ciftler/${couple.id}#foto`);
+  });
   router.get('/admin/ciftler/:id/yeni-kareler.zip', async (req, res, { params }) => {
     if (!requireAdmin(req, res)) return;
     const couple = getCoupleOr404(params.id);

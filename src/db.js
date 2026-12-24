@@ -86,30 +86,9 @@ addColumn('couples', 'phone', 'TEXT');
 addColumn('couples', 'wa_optin', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('couples', 'stage_changed_at', 'TEXT');
 addColumn('photos', 'uploaded_on', 'TEXT');
-// Personel paneli: giriş linki, yetkiler, çekimdeki görev, "çekimi yaptım" bildirimi ve flash bellek teslimi
-addColumn('team', 'access_token', 'TEXT');
-addColumn('team', 'access_role', "TEXT NOT NULL DEFAULT 'cekim'");
-addColumn('team', 'perms', 'TEXT');
-addColumn('team', 'last_seen', 'TEXT');
-addColumn('event_team', 'duty', "TEXT NOT NULL DEFAULT ''");
-addColumn('event_team', 'claimed_at', 'TEXT');
-db.exec(`
-CREATE TABLE IF NOT EXISTS staff_sessions (
-  id_hash TEXT PRIMARY KEY,
-  member_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
-  csrf TEXT NOT NULL,
-  expires_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS flash_jobs (
-  id INTEGER PRIMARY KEY,
-  couple_id INTEGER NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
-  member_id INTEGER REFERENCES team(id) ON DELETE SET NULL,
-  items TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'istendi',
-  note TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  ready_at TEXT, sent_at TEXT, done_at TEXT
-);`);
+// Albüm seçiminde nazik uyarı: 'bulanik'; warn_ok = fotoğrafçı "bilerek" dedi
+addColumn('photos', 'warn', 'TEXT');
+addColumn('photos', 'warn_ok', 'INTEGER NOT NULL DEFAULT 0');
 
 // Aile galerisi: çiftin şifreli paylaşım linki (düzenlenmiş fotoğraflar + video)
 db.exec(`
@@ -570,6 +549,30 @@ CREATE INDEX IF NOT EXISTS project_photos_p ON project_photos(project_id);`);
 
 // Personel hakedişi onayla yazılır: event_team.done_at. İlk kurulumda geçmiş çekimler onaylı sayılır (bakiyeler değişmesin).
 addColumn('event_team', 'done_at', 'TEXT');
+// Personel paneli: giriş linki, yetkiler, çekimdeki görev, "çekimi yaptım" bildirimi ve flash bellek teslimi
+addColumn('team', 'access_token', 'TEXT');
+addColumn('team', 'access_role', "TEXT NOT NULL DEFAULT 'cekim'");
+addColumn('team', 'perms', 'TEXT');
+addColumn('team', 'last_seen', 'TEXT');
+addColumn('event_team', 'duty', "TEXT NOT NULL DEFAULT ''");
+addColumn('event_team', 'claimed_at', 'TEXT');
+db.exec(`
+CREATE TABLE IF NOT EXISTS staff_sessions (
+  id_hash TEXT PRIMARY KEY,
+  member_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+  csrf TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS flash_jobs (
+  id INTEGER PRIMARY KEY,
+  couple_id INTEGER NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+  member_id INTEGER REFERENCES team(id) ON DELETE SET NULL,
+  items TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'istendi',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  ready_at TEXT, sent_at TEXT, done_at TEXT
+);`);
 if (!(q("SELECT value FROM settings WHERE key = 'staff_confirm_v1'").get())) {
   db.exec(`UPDATE event_team SET done_at = (SELECT e.event_date FROM events e WHERE e.id = event_team.event_id)
     WHERE done_at IS NULL AND event_id IN (SELECT id FROM events WHERE event_date IS NOT NULL AND event_date < date('now', '+3 hours'))`);
@@ -847,6 +850,8 @@ module.exports = {
   listFavoritePhotos: (coupleId) => bySerial(withDims(q(`
     SELECT p.*, 1 AS is_fav, f.note AS fav_note, f.note_tag AS fav_tag, f.note_done_at AS fav_done FROM favorites f JOIN photos p ON p.id = f.photo_id
     WHERE f.couple_id = ? ORDER BY p.id`).all(coupleId))),
+  setPhotoWarn: (id, warn) => q('UPDATE photos SET warn = ? WHERE id = ?').run(warn || null, id),
+  setPhotoWarnOk: (id, ok) => q('UPDATE photos SET warn_ok = ? WHERE id = ?').run(ok ? 1 : 0, id),
   getPhoto: (id) => q('SELECT * FROM photos WHERE id = ?').get(id),
   addSwap: (x) => Number(q('INSERT INTO photo_swaps(couple_id, old_photo_id, reason, note, was_locked) VALUES(?, ?, ?, ?, ?)').run(x.coupleId, x.oldId, x.reason, x.note, x.wasLocked ? 1 : 0).lastInsertRowid),
   getSwap: (id) => q('SELECT * FROM photo_swaps WHERE id = ?').get(id) || null,

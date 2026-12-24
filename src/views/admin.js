@@ -1073,7 +1073,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=143">
+<link rel="stylesheet" href="/css/style.css?v=144">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1259,7 +1259,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=143"></head>
+  <link rel="stylesheet" href="/css/style.css?v=144"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1412,6 +1412,19 @@ function staffNews(csrf) {
     ${claims.map((x) => h`<li class="claim"><span class="duejobs__dot is-soon" aria-hidden="true"></span><b>${x.member_name}</b><span>${x.couple_name} · ${x.event_type || 'Etkinlik'} · çekimi yaptım</span>
       <form method="post" action="/admin/ekip/${x.member_id}/onay/${x.event_id}" class="inline-form">${csrfField(csrf)}<input type="hidden" name="back" value="/admin"><button class="btn btn--outline btn--sm" type="submit">Onayla</button></form></li>`)}
   </ul></section>`;
+}
+
+// Uyarıya rağmen albüme seçilen kareler (bulanık olabilir)
+function warnBox(couple, base, csrf) {
+  const list = require('../db').listFavoritePhotos(couple.id).filter((p) => p.warn && !p.warn_ok);
+  if (!list.length) return '';
+  const label = { bulanik: 'Bulanık olabilir' };
+  const open = couple.album_design_state !== 'onaylandi';
+  return h`<div class="kwarn" id="uyari"><p class="kwarn__h">${icon('alert')}Uyarıya rağmen seçilen ${list.length} kare</p>
+    <ul>${list.map((p) => h`<li><img src="/m/${p.id}/thumb${p.rev ? `?r=${p.rev}` : ''}" alt="" loading="lazy">
+      <div><b>${p.original_name || 'Fotoğraf'}</b>${p.warn.split(',').map((w) => h`<span class="kwarn__tag">${label[w] || w}</span>`)}
+        <div class="kwarn__acts"><form method="post" action="${base}/uyari/${p.id}" class="inline-form">${csrfField(csrf)}<input type="hidden" name="ok" value="1"><button class="btn btn--outline btn--sm" type="submit">Bilerek</button></form>
+        ${open ? h`<button type="button" class="btn btn--outline btn--sm" data-swap-open="${base}/degisim/${p.id}" data-swap-name="${p.original_name || ''}">Değiştirsin</button>` : ''}</div></div></li>`)}</ul></div>`;
 }
 
 // Aile galerisi: çift link oluşturduysa durumu ve stüdyonun kapatma anahtarı
@@ -1604,11 +1617,12 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
           <button class="btn btn--text btn--sm btn--danger-text" type="submit">${icon('trash')}Galeriyi sil</button>
         </form>
       </div>` : ''}
+      ${warnBox(couple, base, csrf)}
       ${galleryTabs(base, view, totalCount, favCount, newIds.size)}
       ${view === 'yeni' ? h`<div class="swnew"><span>Çiftin değiştirdiği kareler. Yalnız bunları işlemeniz yeterli.</span><a class="btn btn--outline btn--sm" href="${base}/yeni-kareler.zip">${icon('download')}Sadece yenileri indir</a><a class="btn btn--outline btn--sm" href="${base}/arw?yeni=1">ARW bul (yeniler)</a></div>` : ''}
       ${photos.length ? h`
       <ul class="tiles" data-gallery>
-        ${photos.map((p) => photoTile(p, { swapAction: couple.album_design_state === 'onaylandi' ? '' : `${base}/degisim/${p.id}`, isNew: newIds.has(p.id) ? (() => { const s = swaps.find((x) => x.new_photo_id === p.id); return s ? `${s.reason} · ${s.old_name || 'eski kare'} yerine` : 'Yeni'; })() : null, favEndpoint: `${base}/favori`, canDelete: true, csrf, deleteAction: `${base}/fotograflar/${p.id}/sil`, coverAction: `${base}/kapak/${p.id}`, isCover: p.id === couple.cover_photo_id, albumCover: couple.album_cover_id }))}
+        ${photos.map((p) => photoTile(p, { okAction: `${base}/uyari/${p.id}`, swapAction: couple.album_design_state === 'onaylandi' ? '' : `${base}/degisim/${p.id}`, isNew: newIds.has(p.id) ? (() => { const s = swaps.find((x) => x.new_photo_id === p.id); return s ? `${s.reason} · ${s.old_name || 'eski kare'} yerine` : 'Yeni'; })() : null, favEndpoint: `${base}/favori`, canDelete: true, csrf, deleteAction: `${base}/fotograflar/${p.id}/sil`, coverAction: `${base}/kapak/${p.id}`, isCover: p.id === couple.cover_photo_id, albumCover: couple.album_cover_id }))}
       </ul>` : h`<div class="empty-box">${icon('image')}<p>${view === 'fav' ? 'Bu çift henüz albüm için kare seçmedi.' : 'Henüz fotoğraf yüklenmedi.'}</p></div>`}
     </section>
 
@@ -1750,7 +1764,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
     </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/panel.js?v=7', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1', '/js/isler.js?v=3'] });
+  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=8', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1', '/js/isler.js?v=3'] });
 }
 
 function calendar(c, { couples, monthEvents = [], prebookings = [], monthCounts = {}, ym = today().slice(0, 7), csrf, demoAdmin }) {

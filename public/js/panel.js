@@ -34,17 +34,52 @@
   }
   const onlyFavView = new URLSearchParams(location.search).get('g') === 'fav';
 
+  function askKeep(src) {
+    const box = document.createElement('div');
+    box.className = 'kask';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.innerHTML = `<div class="kask__card"><img alt="">
+      <h3>Bu kare biraz bulanık görünüyor</h3>
+      <p>Albüm baskısında net çıkmayabilir. İsterseniz başka bir kare seçebilirsiniz.</p>
+      <button type="button" class="btn btn--primary btn--block" data-k="no">Başka kare seçeyim</button>
+      <button type="button" class="btn btn--outline btn--block" data-k="yes">Yine de bunu seç</button></div>`;
+    box.querySelector('img').src = src;
+    document.body.appendChild(box);
+    box.querySelector('[data-k="no"]').focus();
+    return new Promise((ok) => {
+      box.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const k = ev.target.closest('[data-k]');
+        if (!k && ev.target !== box) return;
+        box.remove();
+        ok(k?.dataset.k === 'yes');
+      });
+    });
+  }
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-fav]');
     if (!btn || btn.classList.contains('is-busy')) return;
     const on = btn.getAttribute('aria-pressed') !== 'true';
     const tile = btn.closest('[data-tile]');
     btn.classList.add('is-busy');
+    // Bulanık görünen karede nazik uyarı (engellemez)
+    let warn = [];
+    if (on && btn.dataset.check && window.hm4Kontrol) {
+      const found = await Promise.race([
+        window.hm4Kontrol.check(btn.dataset.check).catch(() => []),
+        new Promise((ok) => setTimeout(() => ok([]), 8000)),
+      ]);
+      if (found.length) {
+        if (!(await askKeep(btn.dataset.check))) { btn.classList.remove('is-busy'); return; }
+        warn = found;
+      }
+    }
     try {
       const res = await fetch(btn.dataset.fav, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify({ photoId: Number(btn.dataset.photo), on }),
+        body: JSON.stringify({ photoId: Number(btn.dataset.photo), on, warn }),
         credentials: 'same-origin',
       });
       const data = await res.json().catch(() => ({}));

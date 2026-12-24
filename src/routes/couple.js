@@ -291,7 +291,7 @@ function register(router) {
   router.post('/panel/favori', async (req, res) => {
     if (req.session?.kind !== 'couple') throw new HttpError(401, 'Oturum gerekli');
     checkCsrf(req);
-    const { photoId, on } = await readJson(req);
+    const { photoId, on, warn } = await readJson(req);
     const photo = db.getPhoto(toId(photoId));
     if (!photo || photo.couple_id !== req.session.userId || photo.kind === 'duzenli') throw new HttpError(404, 'Bulunamadı');
     const couple = db.getCouple(photo.couple_id);
@@ -302,6 +302,8 @@ function register(router) {
       if (!already) throw new HttpError(409, `Albüm sınırına ulaştınız (${couple.album_limit} kare). Eklemek için önce birini çıkarın.`);
     }
     db.setFavorite(photo.couple_id, photo.id, Boolean(on));
+    // Uyarıya rağmen seçildiyse fotoğrafçı çift kartında görür
+    db.setPhotoWarn(photo.id, on ? [].concat(warn || []).filter((w) => w === 'bulanik').join(',') : '');
     require('../swaps').onFavorite(couple, photo.id, Boolean(on));
     // İlk kare: "seçmeye başladı" (çift başına bir kez)
     if (on && !db.wasNotified(`secimbasladi:${couple.id}`)) {
