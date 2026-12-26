@@ -2296,7 +2296,10 @@ html { overflow-x: clip; }
 .tiles--wall .tile__img { aspect-ratio: auto; }
 .tiles--wall .tile__img img { height: auto; object-fit: initial; transition: opacity .6s, transform 1.4s var(--soft, ease); }
 .tiles--wall .tile:hover .tile__img img { transform: none; opacity: .94; }
-.tiles--wall .tile__bar { left: auto; right: 6px; bottom: 6px; padding: 0; background: none; }
+.tiles--wall .tile__bar { left: 6px; right: 6px; bottom: 6px; min-height: 34px; padding: 0; background: none; pointer-events: none; }
+.tiles--wall .tile__bar > * { pointer-events: auto; }
+.tiles--wall .tile__bar .tile__fav { margin: 0 0 0 auto; }
+.tiles--wall .tile__bar .tile__acov:not(.is-static) { left: 0; bottom: 2px; }
 .tiles--wall .tile__bar > span:empty { display: none; }
 .tiles--wall .tile__fav { width: 34px; height: 34px; border-radius: 50%; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .45)); }
 .tiles--wall .tile__fav .icon { width: 19px; height: 19px; }
