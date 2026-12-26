@@ -1559,6 +1559,7 @@ function register(router) {
     const lim = Number.parseInt(form.limit, 10);
     const limit = !locked && lim >= 1 && lim <= 1000 ? lim : couple.album_limit;
     db.setAlbum(couple.id, { limit, locked });
+    if (!locked) require('../secim').snooze(couple.id); // yeni açılan seçim hemen "durdu" sayılmasın
     setFlash(req, { message: locked ? 'Albüm seçimi kilitlendi.' : `Kilit açıldı; çift seçime devam edebilir (sınır ${limit} kare).`, type: 'success' });
     redirect(res, `/admin/ciftler/${couple.id}`);
   });

@@ -14,7 +14,7 @@ const LABELS = {
   plan: 'Çekim planı hatırlatması', yorum: 'Yorum isteği', gorev: 'Ekip görevi', ekip: 'Ekip hatırlatması',
   indirildi: 'Fotoğraflar indirildi', albumTasarim: 'Albüm tasarımı hazır', karedegisim: 'Kare değişimi istendi', albumRevize: 'Albüm değişiklikleri yapıldı', albumSiparis: 'Albüm siparişi onayı', yildonumu: 'Yıl dönümü kutlaması',
 };
-const KEY_RE = /^(sozlesme|sozlesmeonay|kapora|gorevyarin|gorevyeni|fotograflar|teslim|plan|yorum|gorev|ekiphat|albumtasarim|albumsiparis|yildonumu|indirildi):\d+(:[\w-]+)*$/;
+const KEY_RE = /^(sozlesme|sozlesmeonay|kapora|gorevyarin|gorevyeni|fotograflar|teslim|plan|yorum|gorev|ekiphat|albumtasarim|albumsiparis|yildonumu|indirildi|secimdurdu):\d+(:[\w-]+)*$/;
 
 // Yıl dönümü için esas tarih: "Düğün" etkinliği, yoksa çiftin ana tarihi
 function anniversaryBase(c) {

@@ -310,7 +310,12 @@
   const openAll = () => { const d = document.getElementById('isler-wrap'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-open-checks]')) { e.preventDefault(); open(); }
-    if (e.target.closest('[data-open-all]')) { e.preventDefault(); openAll(); }
+    const all = e.target.closest('[data-open-all]');
+    if (all) {
+      e.preventDefault(); openAll();
+      const grp = all.dataset.goto && document.querySelector(`[data-tg-group="${all.dataset.goto}"]`);
+      if (grp) { grp.hidden = false; grp.open = true; grp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    }
   });
   if (location.hash === '#kontrol') open();
   if (location.hash === '#yapilacaklar') openAll();

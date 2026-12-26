@@ -236,7 +236,6 @@ function attentionItems(c, couples) {
     if (k.contract_status === 'bekliyor') items.push({ k, level: k.next_date && daysBetween(t, k.next_date) <= 14 ? 2 : 1, text: 'Sözleşme onayı bekleniyor', tag: 'Sözleşme' });
     if (k.deposit_promise > 0 && k.deposit_promise_on && k.deposit_promise_on <= t) items.push({ k, level: k.deposit_promise_on < t ? 3 : 2, text: k.deposit_promise_on < t ? `Kapora sözü geçti: ${tl(k.deposit_promise)} (${formatDate(k.deposit_promise_on)})` : `Kapora günü bugün: ${tl(k.deposit_promise)}`, tag: 'Ödeme' });
     if (k.album_design_state === 'degisiklik') items.push({ k, level: 2, text: 'Albüm tasarımında değişiklik istendi', tag: 'Albüm' });
-    if (k.photo_count > 0 && !k.album_locked && k.stage < last) items.push({ k, level: 1, text: `Albüm seçimi bekleniyor (${k.fav_count}/${k.album_limit})`, tag: 'Albüm' });
     if (!k.last_seen_at && k.stage < last && k.created_at && daysBetween([k.created_at.slice(0, 10), SEEN_SINCE].sort().pop(), t) >= 3) items.push({ k, level: 1, text: 'Panele hiç girmedi; giriş bilgilerini yeniden gönderin', tag: 'Panel' });
     const until = journey.keepUntil(c, k);
     if (until && until < t && !k.archived_at && k.photo_count > 0) items.push({ k, level: 1, text: 'İndirme süresi doldu; dosyaları sunucudan silebilirsiniz', tag: 'Dosyalar' });
@@ -334,6 +333,7 @@ const TAG_ICON = { Hatırlatma: ['bell', 'cek'], Teslim: ['gift', 'tes'], Ödeme
 // Yapılacaklar başlıkları: acil olanlar (gecikenler) üstte, diğerleri konusuna göre
 const TODO_GROUPS = [
   { key: 'acil', title: 'Acil', icon: 'alert', tone: 'late', open: true },
+  { key: 'secim', title: 'Seçimi duran çiftler', icon: 'heart', tone: 'alb', open: true },
   { key: 'mesaj', title: 'Gönderilecek mesajlar', icon: 'whatsapp', tone: 'tes', open: true },
   { key: 'gorev', title: 'Görevler', icon: 'tasks', tone: 'pay', open: true },
   { key: 'hatirlatma', title: 'Hatırlatmalar', icon: 'bell', tone: 'cek', open: true },
@@ -387,6 +387,10 @@ function todoList(c, { couples, outbox, selections, quotes, newLeads, reminders 
   for (const x of attentionItems(c, couples)) {
     rows.push({ grp: x.grp, level: x.level, tag: x.tag, name: x.k.name, href: `/admin/ciftler/${x.k.id}`, text: x.text,
       actions: h`<a class="go go--${(TAG_ICON[x.tag] || ['', 'soz'])[1]}" href="/admin/ciftler/${x.k.id}#${TAG_TAB[x.tag] || 'ozet'}" aria-label="${x.k.name} aç">${icon('right')}</a>` });
+  }
+  for (const x of require('../secim').stalled(couples, c.stages.length - 1)) {
+    rows.push({ grp: 'secim', level: 1, tag: 'Seçim', name: x.k.name, href: `/admin/ciftler/${x.k.id}#album`, text: x.text, pct: x.pct, outbox: { keys: [x.key], coupleId: x.k.id },
+      actions: h`${x.href ? h`<a class="btn btn--primary btn--sm" href="${x.href}" target="_blank" rel="noopener" data-outbox-send>${icon('whatsapp')}Hatırlat</a>` : ''}<button type="button" class="btn btn--text btn--sm" data-outbox-skip>1 hafta sustur</button>` });
   }
   for (const x of outbox) {
     rows.push({ grp: 'mesaj', level: x.noPush ? 3 : 2, tag: x.team ? 'Ekip' : 'Mesaj', name: x.to, href: x.coupleId && !x.team ? `/admin/ciftler/${x.coupleId}` : '', text: x.noPush ? `${x.label} · bildirimleri kapalı, haberi olmadı` : x.label, outbox: x,
@@ -446,7 +450,7 @@ function couplesPage(c, { couples, csrf, flash: f, demoAdmin, prebookings = [] }
         : h`<p class="sec-empty">Henüz randevu yok. <a href="/admin/randevu/yeni">İlk randevuyu oluşturun.</a></p>`}
     </section>
   </div>`;
-  return panelLayout(c, { title: 'Çiftler', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=22'] });
+  return panelLayout(c, { title: 'Çiftler', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=23'] });
 }
 
 // Bugünün hatırlatmaları: saati geçene kadar Bugün ekranının en üstünde
@@ -517,7 +521,7 @@ function activityPage(c, { list, csrf, demoAdmin }) {
     </div>
     ${list.length ? h`<ul class="abox act__list">${list.map(actRow)}</ul>` : h`<p class="muted">Henüz gelişme yok. Çiftler seçim yaptıkça, onay verdikçe burada görünecek.</p>`}
   </div>`;
-  return panelLayout(c, { title: 'Son gelişmeler', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=22'] });
+  return panelLayout(c, { title: 'Son gelişmeler', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=23'] });
 }
 
 // Panel girişleri: sezona göre kaç çift panele girdi, kim hiç girmedi
@@ -555,7 +559,7 @@ function panelLoginsPage(c, { couples, year, years, csrf, demoAdmin }) {
     ${list.length ? h`<ul class="abox act__list">${list.map(row)}</ul>` : h`<p class="muted">Bu sezonda çift yok.</p>`}
     <p class="muted">Giriş takibi 8 Kasım 2026'da başladı; daha önce giren çiftler, o tarihten sonra girdilerse görünür.</p>
   </div>`;
-  return panelLayout(c, { title: 'Panel girişleri', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=22'] });
+  return panelLayout(c, { title: 'Panel girişleri', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=23'] });
 }
 
 // Bildirimi kapalı çifte gitmeyen haberin kısa adı (Bugün ekranı)
@@ -572,7 +576,8 @@ function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selectio
   const weekN = upcoming.filter((e) => e.event_date <= addDays(t, 6)).length;
   const o = c.appointments || {};
   const nChecks = checks.reduce((n, g) => n + g.items.length, 0);
-  const top = todo.filter((x) => !x.past && !x.outbox?.noPush).slice(0, 3);
+  const stalled = todo.filter((x) => x.grp === 'secim');
+  const top = todo.filter((x) => x.grp !== 'secim' && !x.past && !x.outbox?.noPush).slice(0, 3);
   const noPush = outbox.filter((x) => x.noPush);
   const body = h`
   <div class="container dashboard adash">
@@ -616,6 +621,7 @@ function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selectio
           <span class="aitem__av av--${(TAG_ICON[x.tag] || ['', 'soz'])[1]}">${/^\/admin\/ciftler\//.test(x.href || '') ? initials(x.name) : icon((TAG_ICON[x.tag] || ['alert'])[0])}</span>
           <span class="aitem__m"><strong>${x.name}</strong><span>${x.text}</span></span>${icon('right')}</a></li>`) : h`<li><span class="aitem"><span class="aitem__av av--ok">${icon('check')}</span><span class="aitem__m"><strong>Bekleyen iş yok</strong><span>Her şey yolunda</span></span></span></li>`}
         ${nChecks ? h`<li><a class="aitem" href="#kontrol" data-open-checks><span class="aitem__av av--cek">${icon('check')}</span><span class="aitem__m"><strong>Yapıldı mı? ${nChecks} iş</strong><span>${checks.map((g) => g.coupleName).slice(0, 3).join(', ')}${checks.length > 3 ? '…' : ''}</span></span>${icon('right')}</a></li>` : ''}
+        ${stalled.length ? h`<li data-stalled-row><a class="aitem" href="#yapilacaklar" data-open-all data-goto="secim"><span class="aitem__av av--cek">${icon('heart')}</span><span class="aitem__m"><strong>Seçimi duran ${stalled.length} çift</strong><span>${stalled.map((x) => x.name).slice(0, 3).join(', ')}${stalled.length > 3 ? '…' : ''}</span></span>${icon('right')}</a></li>` : ''}
       </ul>
       ${staffNews(csrf)}
       ${(() => { const due = require('../isler').dueList(); if (!due.length) return ''; const late = due.filter((j) => j.state === 'late').length; return h`<section class="duejobs" aria-labelledby="dj-t">
@@ -660,6 +666,7 @@ function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selectio
             <span class="todo__tag">${x.tag}</span>
             ${x.href ? h`<a class="todo__name" href="${x.href}">${x.name}</a>` : h`<span class="todo__name">${x.name}</span>`}
             <span class="todo__text">${x.text}</span>
+            ${x.pct === undefined ? '' : h`<span class="todo__pct" aria-hidden="true"><i data-pct="${x.pct}"></i></span>`}
           </span>
           <span class="todo__actions">${x.actions}</span>
         </li>`;
@@ -667,7 +674,7 @@ function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selectio
         return h`
         <div class="tgf" role="toolbar" aria-label="Yapılacakları süz" data-tg-filter>
           <button type="button" class="tgf__c is-on" data-tg="">Tümü <b>${todo.length}</b></button>
-          ${groups.map((g) => h`<button type="button" class="tgf__c" data-tg="${g.key}">${g.key === 'gorev' ? 'Görevler' : g.key === 'mesaj' ? 'Mesajlar' : g.key === 'soz' ? 'Sözleşme' : g.key === 'alb' ? 'Albüm' : g.key === 'pay' ? 'Ödeme ve plan' : g.title} <b data-tg-count="${g.key}">${g.rows.length}</b></button>`)}
+          ${groups.map((g) => h`<button type="button" class="tgf__c" data-tg="${g.key}">${g.key === 'gorev' ? 'Görevler' : g.key === 'mesaj' ? 'Mesajlar' : g.key === 'soz' ? 'Sözleşme' : g.key === 'alb' ? 'Albüm' : g.key === 'secim' ? 'Seçim' : g.key === 'pay' ? 'Ödeme ve plan' : g.title} <b data-tg-count="${g.key}">${g.rows.length}</b></button>`)}
         </div>
         ${groups.map((g) => h`
         <details class="tg tg--${g.tone}" data-tg-group="${g.key}"${g.open || g.rows.some((x) => x.level >= 3) ? raw(' open') : ''}>
@@ -696,7 +703,7 @@ function dashboard(c, { activity = [], unseenActivity = 0, outbox = [], selectio
     ${prebookings.length ? prebookBlock(prebookings) : ''}
 
   </div>`;
-  return panelLayout(c, { title: 'Bugün', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=22', '/js/outbox.js?v=4'] });
+  return panelLayout(c, { title: 'Bugün', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=23', '/js/outbox.js?v=5'] });
 }
 
 // Bir etkinlik bloğu (formda tekrar eder; JS "Tarih ekle" ile kopyalar)
@@ -899,7 +906,7 @@ function appointmentPage(c, { values = {}, action, title, submitLabel, csrf, err
       </div>
     </form>
   </div>`;
-  return panelLayout(c, { title, csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=22', '/js/outbox.js?v=4'] });
+  return panelLayout(c, { title, csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=23', '/js/outbox.js?v=5'] });
 }
 
 // Kişi kartı özeti, etkinlikler ve ödemeler (çift sayfasında)
@@ -1073,7 +1080,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=148">
+<link rel="stylesheet" href="/css/style.css?v=149">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1259,7 +1266,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=148"></head>
+  <link rel="stylesheet" href="/css/style.css?v=149"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -2094,7 +2101,7 @@ function staffAccount(c, { member, acc, rates, csrf, flash: f, demoAdmin }) {
       </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: `${member.name} · hesap`, csrf, nav: adminNav('team', csrf, demoAdmin), home: '/admin', tabs: adminTabs('team', demoAdmin), body, scripts: ['/js/dashboard.js?v=22'] });
+  return panelLayout(c, { title: `${member.name} · hesap`, csrf, nav: adminNav('team', csrf, demoAdmin), home: '/admin', tabs: adminTabs('team', demoAdmin), body, scripts: ['/js/dashboard.js?v=23'] });
 }
 
 // Ayarlar › Mesajlar: WhatsApp mesaj metinleri
@@ -2107,6 +2114,9 @@ const MESSAGE_INFO = [
   ['sozlesmeOnay', 'Sözleşme onaylandı', 'Çift sözleşmeyi onaylayınca; teşekkür ve bilgi mesajı.', ['ad', 'link']],
   ['plan', 'Çekim planı hatırlatması', 'Çekimden 3 gün önce, gün planı doldurulmadıysa.', ['ad', 'gun', 'link']],
   ['fotograflar', 'Seçim fotoğrafları hazır', 'Seçim fotoğrafları ilk yüklendiğinde.', ['ad', 'link']],
+  ['secimDurdu', 'Seçim hatırlatması (yarım kaldı)', 'Bugün › Seçimi duran çiftler listesinde “Hatırlat” ile.', ['ad', 'secilen', 'kalan', 'link']],
+  ['secimBitirmedi', 'Seçim hatırlatması (tamamlamadı)', 'Bütün kareleri seçip “Seçimi tamamladım” demeyen çifte.', ['ad', 'secilen', 'link']],
+  ['secimBaslamadi', 'Seçim hatırlatması (başlamadı)', 'Fotoğrafları yüklenip hiç seçim yapmayan çifte.', ['ad', 'sinir', 'link']],
   ['teslim', 'Teslim edildi (video yok)', 'İş "Teslim" aşamasına alınınca, videosu olmayan işlerde.', ['ad', 'link']],
   ['teslimVideo', 'Teslim edildi (fotoğraf + video)', 'İş "Teslim" aşamasına alınınca, video da varsa.', ['ad', 'link']],
   ['yorum', 'Yorum isteği', 'Teslimden 7 gün sonra.', ['ad', 'link']],
@@ -2119,7 +2129,7 @@ const MESSAGE_INFO = [
   ['yildonumu', 'Yıl dönümü kutlaması', 'Düğünden bir yıl (ve her yıl) sonra.', ['ad', 'yil', 'link']],
   ['gorev', 'Ekip görevi ve hatırlatması', 'Ekipten biri etkinliğe atanınca ve çekimden 3 gün önce.', ['ad', 'etkinlik', 'cift', 'tarih', 'saat', 'yer', 'not']],
 ];
-const VAR_TEXT = { yil: 'kaçıncı yıl', ad: 'çiftin / kişinin adı', no: 'randevu no', tarih: 'tarih', link: 'bağlantı', kod: 'erişim kodu', sifre: 'şifre', gun: 'kalan gün', etkinlik: 'etkinlik türü', cift: 'çiftin adı', saat: 'saat', yer: 'mekân', not: 'not' };
+const VAR_TEXT = { secilen: 'seçtiği kare', kalan: 'kalan kare', sinir: 'albüm kare sayısı', yil: 'kaçıncı yıl', ad: 'çiftin / kişinin adı', no: 'randevu no', tarih: 'tarih', link: 'bağlantı', kod: 'erişim kodu', sifre: 'şifre', gun: 'kalan gün', etkinlik: 'etkinlik türü', cift: 'çiftin adı', saat: 'saat', yer: 'mekân', not: 'not' };
 
 // Ayarlar › Google ve şehir sayfaları
 function citiesPage(c, { csrf, flash: f, demoAdmin, siteUrl }) {
@@ -2284,7 +2294,7 @@ function tasksPage(c, { tasks, done, team, couples, who = 0, notices = [], csrf,
       <span class="task__m"><b>${x.title}</b><span>${x.member_name || ''}</span></span></li>`)}</ul></details>` : ''}
     <p class="muted tasks__note">Her akşam 20:00'de ertesi günün görevleri telefonunuza ve Telegram'a gelir; görev verilen kişinin mesajı “Gönderilecek mesajlar”a düşer.</p>
   </div>`;
-  return panelLayout(c, { title: 'Görevler', csrf, nav: adminNav('tasks', csrf, demoAdmin), home: '/admin', tabs: adminTabs('tasks', demoAdmin), body, scripts: ['/js/admin.js?v=9', '/js/outbox.js?v=4'] });
+  return panelLayout(c, { title: 'Görevler', csrf, nav: adminNav('tasks', csrf, demoAdmin), home: '/admin', tabs: adminTabs('tasks', demoAdmin), body, scripts: ['/js/admin.js?v=9', '/js/outbox.js?v=5'] });
 }
 
 // ARW Bulucu: çiftin seçtiği karelerin RAW dosyalarını bilgisayardaki klasörde bulup tek klasöre kopyalar.
@@ -2915,7 +2925,7 @@ function packagesPage(c, { packages, pkg, csrf, flash: f, demoAdmin }) {
       </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: 'Paketler', csrf, nav: adminNav('packages', csrf, demoAdmin), home: '/admin', tabs: adminTabs('packages', demoAdmin), body, scripts: ['/js/dashboard.js?v=22', '/js/outbox.js?v=4'] });
+  return panelLayout(c, { title: 'Paketler', csrf, nav: adminNav('packages', csrf, demoAdmin), home: '/admin', tabs: adminTabs('packages', demoAdmin), body, scripts: ['/js/dashboard.js?v=23', '/js/outbox.js?v=5'] });
 }
 
 module.exports = {

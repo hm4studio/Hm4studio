@@ -185,6 +185,34 @@
         "link"
       ],
       "metin": "Merhaba {ad}, albüm seçiminizdeki {sayi} kare baskıya uygun olmadığı için yerine benzer bir kare seçmenizi rica ediyoruz. Panelinizden aynı anın diğer karelerini görüp kolayca seçebilirsiniz: {link}\n\nHM4 Studio"
+    },
+    "secimDurdu": {
+      "ad": "hm4_secim_durdu",
+      "degiskenler": [
+        "ad",
+        "secilen",
+        "kalan",
+        "link"
+      ],
+      "metin": "Merhaba {ad}, albümünüz için {secilen} kare seçmişsiniz, {kalan} kareniz kaldı. Seçiminiz tamamlanınca albüm tasarımına başlayacağız. Kararsız kaldığınız bir yer olursa yardımcı olmaktan mutluluk duyarız.\n\nPaneliniz: {link}\n\nHM4 Studio"
+    },
+    "secimBitirmedi": {
+      "ad": "hm4_secim_bitirmedi",
+      "degiskenler": [
+        "ad",
+        "secilen",
+        "link"
+      ],
+      "metin": "Merhaba {ad}, albümünüz için {secilen} karenizi seçmişsiniz, çok güzel. Panelinizde “Seçimi tamamladım” düğmesine dokunduğunuzda albüm tasarımına başlayacağız. Değiştirmek istediğiniz kare varsa önce onu düzenleyebilirsiniz.\n\nPaneliniz: {link}\n\nHM4 Studio"
+    },
+    "secimBaslamadi": {
+      "ad": "hm4_secim_baslamadi",
+      "degiskenler": [
+        "ad",
+        "sinir",
+        "link"
+      ],
+      "metin": "Merhaba {ad}, fotoğraflarınız panelinizde sizi bekliyor. Albümünüz için {sinir} kare seçmeniz yeterli, beğendiğiniz karelerin üzerindeki kalbe dokunabilirsiniz. Takıldığınız bir yer olursa memnuniyetle yardımcı oluruz.\n\nPaneliniz: {link}\n\nHM4 Studio"
     }
   },
   "kurallar": {

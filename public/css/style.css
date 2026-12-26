@@ -4829,3 +4829,7 @@ html.cmp-open{overflow:hidden}
 .slock--opt.is-on{border-color:#e8e2d8;background:#fff}
 /* Telefonda büyük görünüm: Belki düğmesi varken üç düğme de sığsın */
 @media (max-width:599px){.lb__bar:has(.lb__maybe:not([hidden])) .lb__acov span{display:none}.lb__bar:has(.lb__maybe:not([hidden])){gap:8px;padding-left:10px;padding-right:10px}.lb__bar:has(.lb__maybe:not([hidden])) .lb__fav{padding-left:13px;padding-right:13px}}
+
+/* Seçimi duran çiftler: ilerleme çizgisi */
+.todo__pct{display:block;height:5px;border-radius:3px;background:#ece7dc;margin-top:8px;overflow:hidden}
+.todo__pct i{display:block;height:100%;width:0;background:var(--gold,#b49a66);border-radius:3px}

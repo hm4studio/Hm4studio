@@ -709,6 +709,7 @@ module.exports = {
   setSelOpen: (id, open) => q('UPDATE couples SET sel_open = ? WHERE id = ?').run(open ? 1 : 0, id),
   setAlbumLocked: (id, locked) => q('UPDATE couples SET album_locked = ?, sel_open = 0 WHERE id = ?').run(locked ? 1 : 0, id),
   setPlan: (id, plan) => q('UPDATE couples SET plan_json = ? WHERE id = ?').run(JSON.stringify(plan), id),
+  selectionDates: (coupleId) => q("SELECT (SELECT MAX(COALESCE(uploaded_on, created_at)) FROM photos WHERE couple_id = ? AND kind = 'secim') AS uploaded, (SELECT MAX(created_at) FROM favorites WHERE couple_id = ?) AS faved").get(coupleId, coupleId),
   favoriteCount: (coupleId) => q('SELECT COUNT(*) AS n FROM favorites WHERE couple_id = ?').get(coupleId).n,
   setCouplePassword: (id, hash) => q('UPDATE couples SET password_hash = ? WHERE id = ?').run(hash, id),
   setCoupleStage: (id, stage, note) => q("UPDATE couples SET stage_changed_at = CASE WHEN stage <> ? THEN date('now') ELSE stage_changed_at END, stage = ?, stage_note = ? WHERE id = ?").run(stage, stage, note, id),

@@ -20,6 +20,7 @@
       if (grp) {
         const n = grp.querySelectorAll('[data-todo-item]').length;
         box.querySelectorAll(`[data-tg-count="${grp.dataset.tgGroup}"]`).forEach((el) => { el.textContent = n; });
+        if (!n && grp.dataset.tgGroup === 'secim') document.querySelector('[data-stalled-row]')?.remove();
         if (!n) { grp.remove(); box.querySelector(`[data-tg="${grp.dataset.tgGroup}"]`)?.remove(); }
       }
       const tot = box.querySelector('[data-tg=""] b');
