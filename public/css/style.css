@@ -4773,3 +4773,5 @@ span.stf-check{cursor:default}
 .tile__ok button{width:28px;height:28px;border-radius:50%;border:0;background:rgba(15,20,30,.5);color:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
 .tile__ok button.is-on{background:#2f7d55}
 .tile__ok svg{width:15px;height:15px}
+.lb__btn[hidden]{display:none!important}
+.nsheet.is-read p,.nsheet.is-read .nsheet__chips,.nsheet.is-read .nsheet__s,.nsheet.is-read .nsheet__del{display:none}

@@ -327,11 +327,12 @@
     const tile = items[index]?.closest('[data-tile]');
     const noteBtn = lb.querySelector('.lb__note');
     if (noteBtn) {
-      const can = Boolean(tile?.dataset.noteEp) && tileFav?.getAttribute('aria-pressed') === 'true';
-      noteBtn.hidden = !can;
       const has = Boolean(tile?.dataset.note || tile?.dataset.noteTag);
+      // Çift: seçili karede not yazar. Stüdyo: çiftin bıraktığı notu okur.
+      const can = tile?.dataset.noteEp ? tileFav?.getAttribute('aria-pressed') === 'true' : has;
+      noteBtn.hidden = !can;
       noteBtn.classList.toggle('is-on', has);
-      noteBtn.querySelector('span').textContent = has ? 'Notunuz' : 'Not';
+      noteBtn.querySelector('span').textContent = !tile?.dataset.noteEp ? 'Çiftin notu' : has ? 'Notunuz' : 'Not';
     }
     if (tileFav) {
       const on = tileFav.getAttribute('aria-pressed') === 'true';
@@ -347,7 +348,8 @@
   const TAGS = ['Rötuş', 'Arka planı temizle', 'Işık / renk', 'Siyah-beyaz', 'Kırpma'];
   let sheet = null, sheetTile = null;
   function openNote(tile) {
-    if (!tile || !tile.dataset.noteEp) return;
+    if (!tile) return;
+    const readOnly = !tile.dataset.noteEp;
     sheetTile = tile;
     if (!sheet) {
       sheet = document.createElement('div');
@@ -376,8 +378,12 @@
     sheet.querySelector('textarea').value = tile.dataset.note || '';
     sheet.querySelector('.nsheet__del').hidden = !(tile.dataset.note || tag);
     sheet.querySelector('.nsheet__err').hidden = true;
+    sheet.classList.toggle('is-read', readOnly);
+    sheet.querySelector('textarea').readOnly = readOnly;
+    sheet.querySelector('h2').textContent = readOnly ? `Çiftin notu${tag ? ` · ${tag}` : ''}` : 'Bu fotoğraf için notunuz';
+    sheet.querySelector('.nsheet__c').textContent = readOnly ? 'Kapat' : 'Vazgeç';
     sheet.classList.add('is-open');
-    setTimeout(() => sheet.querySelector('textarea').focus(), 50);
+    setTimeout(() => sheet.querySelector(readOnly ? '.nsheet__c' : 'textarea').focus(), 50);
   }
   function closeNote() { if (sheet) sheet.classList.remove('is-open'); const b = lb?.querySelector('.lb__note'); if (b && !b.hidden) b.focus(); }
   async function saveNote(clear) {
