@@ -213,6 +213,14 @@
         "link"
       ],
       "metin": "Merhaba {ad}, fotoğraflarınız panelinizde sizi bekliyor. Albümünüz için {sinir} kare seçmeniz yeterli, beğendiğiniz karelerin üzerindeki kalbe dokunabilirsiniz. Takıldığınız bir yer olursa memnuniyetle yardımcı oluruz.\n\nPaneliniz: {link}\n\nHM4 Studio"
+    },
+    "albumModel": {
+      "ad": "hm4_album_model",
+      "degiskenler": [
+        "ad",
+        "link"
+      ],
+      "metin": "Merhaba {ad}, albümünüzün modelini, rengini ve kapak yazısını buradan seçebilirsiniz, birkaç dakika sürer.\n\n{link}\n\nKararsız kalırsanız yardımcı olalım. HM4 Studio"
     }
   },
   "kurallar": {

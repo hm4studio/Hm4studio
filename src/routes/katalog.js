@@ -26,12 +26,7 @@ async function imageBody(req) {
 }
 
 // Çiftin albüm seçimi (couples.album_choice JSON) — tasarım başlayınca ya da sipariş onaya gidince kilitlenir
-const choiceOf = (c) => { try { return JSON.parse(c.album_choice || 'null'); } catch { return null; } };
-function lockedFor(c) {
-  if (c.album_design_state) return true;
-  const o = db.getOrder(c.id);
-  return Boolean(o && ['onay', 'onaylandi'].includes(o.state));
-}
+const { choiceOf, locked: lockedFor, missing } = require('../model');
 // Kapak fotoğrafı için çiftin bir fotoğrafı: albüm kapağı → kapak fotoğrafı → ilk favori → ilk fotoğraf; yoksa portfolyodan
 function coverPhoto(c) {
   const id = c.album_cover_id || c.cover_photo_id || db.firstCouplePhotoId(c.id);
@@ -41,7 +36,91 @@ function coverPhoto(c) {
 }
 const dateTr = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? String(iso).slice(0, 10).split('-').reverse().join('.') : '');
 
+// Seçimi kaydeder ve siparişe işler (çift kendisi ya da stüdyo onun adına). Hata varsa yönlendirir, false döner.
+function saveChoice(req, res, couple, form, base) {
+  const studio = base !== '/panel/albumum';
+  const item = katalog.forCouples().find((x) => x.no === Number(form.no));
+  const renk = item && item.renkler.find((r) => r.ad === form.renk);
+  const boy = item && item.ebatlar.find((e) => e.kod === form.boy);
+  if (!item || !renk || !boy) { setFlash(req, { message: 'Seçim geçersiz, tekrar deneyin.', type: 'error' }); redirect(res, base); return false; }
+  const isim = String(form.isim || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const tarih = String(form.tarih || '').replace(/[^\d./-]/g, '').slice(0, 12);
+  const not = String(form.not || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!isim) { setFlash(req, { message: 'Kapakta yazacak isimleri yazın.', type: 'error' }); redirect(res, `${base}/${item.no}/onay?renk=${encodeURIComponent(renk.ad)}&boy=${encodeURIComponent(boy.kod)}`); return false; }
+  const prev = choiceOf(couple);
+  const choice = { no: item.no, model: item.ad, renk: renk.ad, kod: boy.kod, boy: boy.ad, isim, tarih, not, fark: item.fark, at: new Date().toISOString(), ...(studio ? { by: 'studyo' } : {}) };
+  db.setAlbumChoice(couple.id, JSON.stringify(choice));
+  // Siparişe işlenir (sipariş henüz çifte gönderilmediyse)
+  const o = db.getOrder(couple.id);
+  if (!o || !['onay', 'onaylandi'].includes(o.state)) {
+    const kapak = `Kapak yazısı: ${isim}${tarih ? ` · ${tarih}` : ''}`;
+    const keep = String(o?.note || '').split('\n').filter((l) => !/^Kapak yazısı:|^Çiftin notu:/.test(l));
+    db.saveOrder(couple.id, { model: item.ad, renk: renk.ad, boyut: boy.ad, note: [kapak, ...(not ? [`Çiftin notu: ${not}`] : []), ...keep].join('\n').slice(0, 1000) });
+  }
+  if (!studio) {
+    const text = `${item.ad} · ${renk.ad} · ${boy.ad}${item.fark ? ` · ${item.fark > 0 ? '+' : ''}${item.fark.toLocaleString('tr-TR')} ₺` : ''}\nKapak: ${isim}${tarih ? ` · ${tarih}` : ''}${not ? `\nNot: ${not}` : ''}`;
+    activity.notify('album', { coupleId: couple.id, title: `${couple.name} albüm modelini ${prev ? 'değiştirdi' : 'seçti'}`, text, url: `/admin/ciftler/${couple.id}/siparis`, action: ['Siparişi aç', `/admin/ciftler/${couple.id}/siparis`], tag: `album-secim-${couple.id}` });
+  }
+  return true;
+}
+const namesOf = (couple, ch) => (ch && ch.isim) || String(couple.name || '').replace(/\s+(ve|&|-)\s+/i, ' & ');
+
 function register(router) {
+  // ───────── Stüdyo çift adına seçer ─────────
+  const forCouple = (req, res, id) => {
+    if (!requireAdmin(req, res)) return null;
+    const couple = db.getCouple(Number(id) || 0);
+    if (!couple) throw new HttpError(404, 'Çift bulunamadı');
+    if (lockedFor(couple)) { setFlash(req, { message: 'Albüm seçimi kilitli: sipariş çiftte ya da seçim tasarıma alındı.', type: 'error' }); redirect(res, `/admin/ciftler/${couple.id}/siparis`); return null; }
+    return { couple, base: `/admin/ciftler/${couple.id}/album-sec`, admin: true, sec: true, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) };
+  };
+  router.get('/admin/ciftler/:id/album-sec', (req, res, { params, query }) => {
+    const x = forCouple(req, res, params.id); if (!x) return;
+    const items = katalog.forCouples(); const mz = query.get('m') || '';
+    html(res, views.coupleList(getContent(), { ...x, items, malzeme: items.some((m) => m.malzeme.includes(mz)) ? mz : '', choice: choiceOf(x.couple), locked: false }));
+  });
+  router.get('/admin/ciftler/:id/album-sec/:no', (req, res, { params, query }) => {
+    const x = forCouple(req, res, params.id); if (!x) return;
+    const item = katalog.forCouples().find((m) => m.no === Number(params.no));
+    if (!item) return redirect(res, x.base);
+    const ch = choiceOf(x.couple); const mine = ch && ch.no === item.no;
+    html(res, views.coupleDetail(getContent(), { ...x, item, pick: { renk: query.get('renk') || (mine ? ch.renk : ''), boy: query.get('boy') || (mine ? ch.kod : '') }, names: namesOf(x.couple, ch), date: ch ? ch.tarih : dateTr(x.couple.event_date), photo: coverPhoto(x.couple), locked: false }));
+  });
+  router.get('/admin/ciftler/:id/album-sec/:no/onay', (req, res, { params, query }) => {
+    const x = forCouple(req, res, params.id); if (!x) return;
+    const item = katalog.forCouples().find((m) => m.no === Number(params.no));
+    const renk = item && item.renkler.find((r) => r.ad === query.get('renk'));
+    const boy = item && item.ebatlar.find((e) => e.kod === query.get('boy'));
+    if (!item || !renk || !boy) return redirect(res, item ? `${x.base}/${item.no}` : x.base);
+    const ch = choiceOf(x.couple);
+    html(res, views.coupleConfirm(getContent(), { ...x, item, renk, boy, names: namesOf(x.couple, ch), date: (ch && ch.tarih) || dateTr(x.couple.event_date), note: (ch && ch.not) || '' }));
+  });
+  router.post('/admin/ciftler/:id/album-sec/onay', async (req, res, { params }) => {
+    const x = forCouple(req, res, params.id); if (!x) return;
+    const form = await readForm(req);
+    checkCsrf(req, form.csrf);
+    if (!saveChoice(req, res, x.couple, form, x.base)) return;
+    setFlash(req, { message: `${x.couple.name} için albüm modeli kaydedildi ve siparişe işlendi. Paket ve sayfa sayısını seçip gönderebilirsiniz.`, type: 'success' });
+    redirect(res, `/admin/ciftler/${x.couple.id}/siparis`);
+  });
+  // "Bildirim gönder": çiftin paneline düşer, telefon bildirimi açıksa telefonuna da gider
+  router.post('/admin/ciftler/:id/album-iste', async (req, res, { params }) => {
+    if (!requireAdmin(req, res)) return;
+    const wantsJson = String(req.headers.accept || '').includes('application/json');
+    const form = wantsJson ? {} : await readForm(req);
+    checkCsrf(req, wantsJson ? undefined : form.csrf);
+    const couple = db.getCouple(Number(params.id) || 0);
+    if (!couple) throw new HttpError(404, 'Çift bulunamadı');
+    if (!missing(couple)) throw new HttpError(409, 'Bu çiftin albüm seçimi beklenmiyor.');
+    db.setModelAsk(couple.id);
+    if (wantsJson) return json(res, { ok: true });
+    const push = require('../push');
+    const has = db.listPushSubs('couple', couple.id).length > 0;
+    if (has) push.toCouple(couple.id, { title: 'Albüm modeliniz henüz seçilmedi', body: 'Modeli, rengi ve kapak yazısını birkaç dakikada seçebilirsiniz.', url: '/panel/albumum', tag: 'album-model' }).catch(() => {});
+    setFlash(req, { message: has ? `${couple.name} çiftinin paneline ve telefonuna bildirim gönderildi.` : `${couple.name} çiftinin paneline düştü. Telefon bildirimleri kapalı; WhatsApp’tan da haber verin.`, type: 'success' });
+    redirect(res, form.back === 'siparisler' ? '/admin/siparisler' : `/admin/ciftler/${couple.id}`);
+  });
+
   // ───────── Admin ─────────
   router.get('/admin/albumler', (req, res, { query }) => {
     if (!requireAdmin(req, res)) return;
@@ -188,26 +267,7 @@ function register(router) {
     checkCsrf(req, form.csrf);
     const couple = db.getCouple(req.session.userId);
     if (lockedFor(couple)) { setFlash(req, { message: 'Albümünüz tasarıma alındı; seçim değişikliği için stüdyoya yazın.', type: 'error' }); return redirect(res, '/panel/albumum'); }
-    const item = katalog.forCouples().find((x) => x.no === Number(form.no));
-    const renk = item && item.renkler.find((r) => r.ad === form.renk);
-    const boy = item && item.ebatlar.find((e) => e.kod === form.boy);
-    if (!item || !renk || !boy) { setFlash(req, { message: 'Seçim geçersiz, tekrar deneyin.', type: 'error' }); return redirect(res, '/panel/albumum'); }
-    const isim = String(form.isim || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    const tarih = String(form.tarih || '').replace(/[^\d./-]/g, '').slice(0, 12);
-    const not = String(form.not || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-    if (!isim) { setFlash(req, { message: 'Kapakta yazacak isimleri yazın.', type: 'error' }); return redirect(res, `/panel/albumum/${item.no}/onay?renk=${encodeURIComponent(renk.ad)}&boy=${encodeURIComponent(boy.kod)}`); }
-    const prev = choiceOf(couple);
-    const choice = { no: item.no, model: item.ad, renk: renk.ad, kod: boy.kod, boy: boy.ad, isim, tarih, not, fark: item.fark, at: new Date().toISOString() };
-    db.setAlbumChoice(couple.id, JSON.stringify(choice));
-    // Siparişe işlenir (sipariş henüz çifte gönderilmediyse)
-    const o = db.getOrder(couple.id);
-    if (!o || !['onay', 'onaylandi'].includes(o.state)) {
-      const kapak = `Kapak yazısı: ${isim}${tarih ? ` · ${tarih}` : ''}`;
-      const keep = String(o?.note || '').split('\n').filter((l) => !/^Kapak yazısı:|^Çiftin notu:/.test(l));
-      db.saveOrder(couple.id, { model: item.ad, renk: renk.ad, boyut: boy.ad, note: [kapak, ...(not ? [`Çiftin notu: ${not}`] : []), ...keep].join('\n').slice(0, 1000) });
-    }
-    const text = `${item.ad} · ${renk.ad} · ${boy.ad}${item.fark ? ` · ${item.fark > 0 ? '+' : ''}${item.fark.toLocaleString('tr-TR')} ₺` : ''}\nKapak: ${isim}${tarih ? ` · ${tarih}` : ''}${not ? `\nNot: ${not}` : ''}`;
-    activity.notify('album', { coupleId: couple.id, title: `${couple.name} albüm modelini ${prev ? 'değiştirdi' : 'seçti'}`, text, url: `/admin/ciftler/${couple.id}/siparis`, action: ['Siparişi aç', `/admin/ciftler/${couple.id}/siparis`], tag: `album-secim-${couple.id}` });
+    if (!saveChoice(req, res, couple, form, '/panel/albumum')) return;
     setFlash(req, { message: 'Albüm seçiminiz stüdyomuza iletildi.', type: 'success' });
     redirect(res, '/panel/albumum');
   });

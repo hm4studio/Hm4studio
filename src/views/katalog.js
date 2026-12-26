@@ -140,18 +140,21 @@ function editPage(c, { item: m, known, csrf, flash: f, demoAdmin }) {
 
 // ───────── Çift tarafı ─────────
 const shell = (c, o, body, scripts = []) => (o.admin
-  ? panelLayout(c, { title: `Albüm önizleme · ${o.couple.name}`, csrf: o.csrf, nav: admin.adminNav('album', o.csrf, o.demoAdmin), home: '/admin', tabs: admin.adminTabs('album', o.demoAdmin), body: h`<div class="container">${body}</div>`, scripts })
+  ? panelLayout(c, { title: `${o.sec ? 'Albüm seç' : 'Albüm önizleme'} · ${o.couple.name}`, csrf: o.csrf, nav: admin.adminNav('album', o.csrf, o.demoAdmin), home: '/admin', tabs: admin.adminTabs('album', o.demoAdmin), body: h`<div class="container">${body}</div>`, scripts })
   : require('./panel').coupleShell(c, { couple: o.couple, page: 'album', csrf: o.csrf, flash: o.flash, body, scripts }));
 const qs = (o) => new URLSearchParams(o).toString();
 
-function choiceBox(ch, locked) {
+const baseOf = (o) => o.base || '/panel/albumum';
+const secHead = (o) => (o.sec ? h`<p class="ed__kicker"><a href="/admin/ciftler/${o.couple.id}">${o.couple.name}</a> için seçiyorsunuz</p>${o.flash ? flash(o.flash.message, o.flash.type) : ''}` : '');
+
+function choiceBox(ch, locked, base) {
   if (!ch) return '';
   return h`<section class="ak-chosen">
     <p class="ak-eyebrow">${locked ? 'Seçiminiz tasarıma alındı' : 'Seçiminiz stüdyoya iletildi'}</p>
     <h2>${ch.model}</h2>
     <p>${ch.renk} · ${ch.boy}</p>
     <p class="ak-cover-line">Kapak: <b>${ch.isim}</b>${ch.tarih ? ` · ${ch.tarih}` : ''}</p>
-    ${locked ? h`<p class="muted">Değişiklik için stüdyomuza yazın.</p>` : h`<a class="btn btn--ghost" href="/panel/albumum/${ch.no}">Seçimi değiştir</a>`}
+    ${locked ? h`<p class="muted">Değişiklik için stüdyomuza yazın.</p>` : h`<a class="btn btn--ghost" href="${base}/${ch.no}">Seçimi değiştir</a>`}
   </section>`;
 }
 
@@ -160,19 +163,19 @@ function coupleList(c, o) {
   const fams = [...new Set(items.flatMap((m) => m.malzeme))];
   const shown = items.filter((m) => !malzeme || m.malzeme.includes(malzeme));
   const body = h`<div class="ak">
-    <h1 class="page-title">Albümünüzü seçin</h1>
+    ${secHead(o)}<h1 class="page-title">${o.sec ? 'Albüm seçin' : 'Albümünüzü seçin'}</h1>
     <p class="muted ak-lead">Modele dokunun, rengini ve boyunu seçin. Kalbe basarak beğendiklerinizi ayırabilirsiniz.</p>
-    ${choiceBox(choice, locked)}
+    ${choiceBox(choice, locked, baseOf(o))}
     ${locked ? '' : h`
     <nav class="kt-filters ak-filters" aria-label="Malzeme">
-      <a class="kt-chip${!malzeme ? ' is-on' : ''}" href="/panel/albumum">Tümü</a>
+      <a class="kt-chip${!malzeme ? ' is-on' : ''}" href="${baseOf(o)}">Tümü</a>
       <button class="kt-chip ak-favchip" type="button" data-ak-favs hidden>${icon('heart')}Favoriler</button>
-      ${fams.map((x) => h`<a class="kt-chip${malzeme === x ? ' is-on' : ''}" href="/panel/albumum?${qs({ m: x })}">${x}</a>`)}
+      ${fams.map((x) => h`<a class="kt-chip${malzeme === x ? ' is-on' : ''}" href="${baseOf(o)}?${qs({ m: x })}">${x}</a>`)}
     </nav>
     <div class="ak-grid">${shown.map((m) => h`<article class="ak-card${choice && choice.no === m.no ? ' is-chosen' : ''}" data-ak-no="${m.no}">
-      <a href="/panel/albumum/${m.no}"><img src="${m.foto}" alt="${m.ad}" loading="lazy" decoding="async" width="400" height="400">${m.galeri.length > 1 ? h`<span class="ak-card__n">${icon('image')}${m.galeri.length} fotoğraf</span>` : ''}</a>
+      <a href="${baseOf(o)}/${m.no}"><img src="${m.foto}" alt="${m.ad}" loading="lazy" decoding="async" width="400" height="400">${m.galeri.length > 1 ? h`<span class="ak-card__n">${icon('image')}${m.galeri.length} fotoğraf</span>` : ''}</a>
       <button class="ak-heart" type="button" data-ak-heart="${m.no}" aria-label="${m.ad} favorilere ekle" aria-pressed="false">${icon('heart')}</button>
-      <a class="ak-card__body" href="/panel/albumum/${m.no}"><b>${m.ad}</b><span>${m.renkler.slice(0, 6).map((r) => h`<img src="${r.doku}" alt="" width="16" height="16" loading="lazy">`)}${m.renkler.length > 6 ? h`<small>+${m.renkler.length - 6}</small>` : ''}</span></a>
+      <a class="ak-card__body" href="${baseOf(o)}/${m.no}"><b>${m.ad}</b><span>${m.renkler.slice(0, 6).map((r) => h`<img src="${r.doku}" alt="" width="16" height="16" loading="lazy">`)}${m.renkler.length > 6 ? h`<small>+${m.renkler.length - 6}</small>` : ''}</span></a>
     </article>`)}</div>
     <p class="muted ak-empty" data-ak-empty hidden>Henüz favori yok.</p>`}
   </div>`;
@@ -184,7 +187,7 @@ function coupleDetail(c, o) {
   const renk = m.renkler.find((r) => r.ad === pick.renk) || m.renkler[0];
   const boy = m.ebatlar.find((e) => e.kod === pick.boy) || m.ebatlar[0];
   const body = h`<div class="ak ak-detail">
-    ${o.admin ? h`<p class="ed__kicker"><a href="/admin/album?cift=${o.couple.id}">${o.couple.name} · albüm</a></p>${o.flash ? flash(o.flash.message, o.flash.type) : ''}<p class="ak-admnote">${icon('eye')}Çiftin seçtiği albüm, seçtiği renk ve boyla. Rengi ya da boyu burada değiştirmek yalnızca önizlemeyi değiştirir; çiftin seçimi aynı kalır.</p>` : h`<p class="ed__kicker"><a href="/panel/albumum">Katalog</a></p>`}
+    ${o.sec ? h`${secHead(o)}<p class="ed__kicker"><a href="${baseOf(o)}">Katalog</a></p>` : o.admin ? h`<p class="ed__kicker"><a href="/admin/album?cift=${o.couple.id}">${o.couple.name} · albüm</a></p>${o.flash ? flash(o.flash.message, o.flash.type) : ''}<p class="ak-admnote">${icon('eye')}Çiftin seçtiği albüm, seçtiği renk ve boyla. Rengi ya da boyu burada değiştirmek yalnızca önizlemeyi değiştirir; çiftin seçimi aynı kalır.</p>` : h`<p class="ed__kicker"><a href="/panel/albumum">Katalog</a></p>`}
     <div class="ak-detail__grid">
       <div class="ak-gal" data-ak-gal>
         <div class="ak-gal__main">
@@ -197,7 +200,7 @@ function coupleDetail(c, o) {
         ${m.galeri.length > 1 ? h`<div class="ak-gal__th" role="tablist" aria-label="Fotoğraflar">${m.galeri.map((g, i) => h`<button type="button" class="ak-gal__t" data-ak-i="${i}" aria-label="${g.ad || `Fotoğraf ${i + 1}`}"${i === 0 ? raw(' aria-current="true"') : ''}><img src="${g.url}" alt="" loading="lazy" decoding="async"></button>`)}</div>
         <div class="ak-gal__dots" aria-hidden="true">${m.galeri.map((g, i) => h`<i${i === 0 ? raw(' class="on"') : ''}></i>`)}</div>` : ''}
       </div>
-      <form class="ak-detail__form" method="get" action="/panel/albumum/${m.no}/onay" data-ak-form="${m.no}" data-ak-isim="${o.names}" data-ak-tarih="${o.date || ''}" data-ak-model="${m.ad}" data-ak-tasarim="${JSON.stringify(m.tasarim)}" data-ak-foto="${o.photo || ''}">
+      <form class="ak-detail__form" method="get" action="${baseOf(o)}/${m.no}/onay" data-ak-form="${m.no}" data-ak-isim="${o.names}" data-ak-tarih="${o.date || ''}" data-ak-model="${m.ad}" data-ak-tasarim="${JSON.stringify(m.tasarim)}" data-ak-foto="${o.photo || ''}">
         <h1 class="page-title">${m.ad}</h1>
         <p class="muted">${m.malzeme.join(' · ')}</p>
         <p class="kt-form__label">Renk · <span data-ak-renkad>${renk.ad}</span></p>
@@ -207,7 +210,7 @@ function coupleDetail(c, o) {
         <div class="ak-ctas">
           <a class="btn btn--ghost ak-ar" data-ak-ar="ios" rel="ar" href="#" hidden aria-disabled="true"><img class="ak-arimg" src="${m.foto}" alt="">${icon('camera')}<span>Masamda gör</span></a>
           <a class="btn btn--ghost ak-ar" data-ak-ar="android" href="#" hidden aria-disabled="true">${icon('camera')}<span>Masamda gör</span></a>
-          ${o.admin ? '' : locked ? h`<p class="muted">Albümünüz tasarıma alındı; seçim kilitli.</p>` : h`<button class="btn btn--primary" type="submit">${icon('check')}Bunu seçiyorum</button>`}
+          ${o.admin && !o.sec ? '' : locked ? h`<p class="muted">Albümünüz tasarıma alındı; seçim kilitli.</p>` : h`<button class="btn btn--primary" type="submit">${icon('check')}Bunu seçiyorum</button>`}
         </div>
         <p class="muted ak-arnote" data-ak-arnote hidden>"Masamda gör" telefonda çalışır: bu sayfayı iPhone'da ya da Android'de açın.</p>
         <p class="muted ak-arnote" data-ak-arsafari hidden>iPhone ve iPad'de "Masamda gör"ü Safari ile açın; diğer tarayıcılarda görüntüden çıkış düğmesi çıkmayabilir.</p>
@@ -221,18 +224,18 @@ function coupleDetail(c, o) {
 function coupleConfirm(c, o) {
   const { item: m, renk, boy, names, date, note, csrf } = o;
   const body = h`<div class="ak ak-confirm">
-    <p class="ed__kicker"><a href="/panel/albumum/${m.no}?${qs({ renk: renk.ad, boy: boy.kod })}">${m.ad}</a></p>
-    <h1 class="page-title">Seçiminizi onaylayın</h1>
+    <p class="ed__kicker"><a href="${baseOf(o)}/${m.no}?${qs({ renk: renk.ad, boy: boy.kod })}">${m.ad}</a></p>
+    ${secHead(o)}<h1 class="page-title">Seçiminizi onaylayın</h1>
     <div class="ak-sum"><img src="${m.foto}" alt="" width="120" height="120"><div><b>${m.ad}</b><span>${renk.ad}</span><span>${boy.ad}</span></div></div>
-    <form method="post" action="/panel/albumum/onay" class="ak-form">
+    <form method="post" action="${baseOf(o)}/onay" class="ak-form">
       <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="no" value="${m.no}"><input type="hidden" name="renk" value="${renk.ad}"><input type="hidden" name="boy" value="${boy.kod}">
       <p class="kt-form__label">Kapak yazısı</p>
       <div class="ak-cover" aria-hidden="true"><img src="${renk.doku}" alt="" width="512" height="512"><div class="ak-cover__txt"><span data-ak-pv="isim">${names}</span><small data-ak-pv="tarih">${date}</small></div></div>
       <label class="field"><span class="field__label">İsimler</span><input class="input" type="text" name="isim" maxlength="40" value="${names}" data-ak-in="isim" required></label>
       <label class="field"><span class="field__label">Tarih</span><input class="input" type="text" name="tarih" maxlength="12" value="${date}" placeholder="gg.aa.yyyy" data-ak-in="tarih"></label>
       <label class="field"><span class="field__label">Not (isteğe bağlı)</span><textarea class="input" name="not" maxlength="300" rows="3" placeholder="ör. tarih yazmasın, sadece isimler">${note}</textarea></label>
-      <p class="muted ak-hint">Tasarım başlayana kadar seçiminizi değiştirebilirsiniz.</p>
-      <button class="btn btn--primary btn--block" type="submit">${icon('check')}Onayla ve gönder</button>
+      <p class="muted ak-hint">${o.couple.album_design_state ? 'Onaylayınca seçim siparişe işlenir.' : 'Tasarım başlayana kadar seçimi değiştirebilirsiniz.'}</p>
+      <button class="btn btn--primary btn--block" type="submit">${icon('check')}${o.sec ? 'Kaydet' : 'Onayla ve gönder'}</button>
     </form>
   </div>`;
   return shell(c, o, body, ['/js/albumum.js?v=10']);

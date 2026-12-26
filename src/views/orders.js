@@ -24,7 +24,7 @@ const GROUPS = [
   ['geldi', 'Gelen albümler', ''],
 ];
 
-function listPage(c, { rows, csrf, flash: f, demoAdmin }) {
+function listPage(c, { rows, unchosen = [], csrf, flash: f, demoAdmin }) {
   const n = (k) => rows.filter((r) => r.st.key === k).length;
   const row = (r) => {
     const o = r.order;
@@ -44,6 +44,8 @@ function listPage(c, { rows, csrf, flash: f, demoAdmin }) {
     <div class="panel-title-row"><h1 class="page-title">Albüm siparişleri</h1><a class="btn btn--text btn--sm" href="/admin/album-secenekleri">${icon('settings')}Seçenekler</a></div>
     ${require('./guide').hint('orders')}
     ${admin.flashBlock(f)}
+    ${unchosen.length ? h`<section class="panel-section osec" aria-labelledby="osec-t"><div class="panel-section__head"><h2 class="panel-section__title" id="osec-t">Albüm seçmeyenler</h2><b>${unchosen.length}</b></div>
+      <ul>${unchosen.map((x) => h`<li><div class="osec__h"><span class="av av--alb" aria-hidden="true">${admin.initials(x.couple.name)}</span><a href="/admin/ciftler/${x.couple.id}"><b>${x.couple.name}</b><span class="muted">${x.why}</span></a></div>${admin.sectirActs(x.couple, csrf, { back: 'siparisler', push: x.push })}</li>`)}</ul></section>` : ''}
     <div class="ostats">
       <div><b>${n('tamamla') + n('degisiklik')}</b><span>Tamamlanacak</span></div>
       <div><b>${n('onay')}</b><span>Çiftte onay</span></div>
@@ -59,7 +61,7 @@ function listPage(c, { rows, csrf, flash: f, demoAdmin }) {
     }) : h`<p class="sec-empty">Henüz sipariş yok. Randevu formundaki “Albüm siparişi” bölümünden ya da çift albüm tasarımını onaylayınca burada görünür.</p>`}
   </div>
   ${require('./albumcu').labDialog()}`;
-  return layout(c, { title: 'Albüm siparişleri', csrf, demoAdmin, body, scripts: ['/js/albumcu.js?v=1'] });
+  return layout(c, { title: 'Albüm siparişleri', csrf, demoAdmin, body, scripts: ['/js/albumcu.js?v=1', '/js/sectir.js?v=1'] });
 }
 
 // Beş alan: liste ayarlardan gelir
@@ -187,7 +189,7 @@ function doc(c, { couple, order, back }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Albüm siparişi ${orders.orderNo(order)} — ${couple.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=149">
+<link rel="stylesheet" href="/css/style.css?v=150">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>

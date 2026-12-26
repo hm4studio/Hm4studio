@@ -302,12 +302,9 @@ function coupleShell(c, { couple, page, csrf, flash: f, body, scripts = [] }) {
 
 // Durum sayfasının en üstündeki "sıradaki adım" kartı: çiftin şu an yapması gereken tek şey
 // Seçim kilitli, tasarım/sipariş başlamadı, katalogda model var ve çift henüz seçmedi
-function needsAlbumModel(couple) {
-  if (!couple.album_locked || couple.album_design_state || couple.album_choice) return false;
-  const o = require('../db').getOrder(couple.id);
-  if (o && ['onay', 'onaylandi'].includes(o.state)) return false;
-  try { return require('../katalog').forCouples().length > 0; } catch { return false; }
-}
+const needsAlbumModel = (couple) => require('../model').wanted(couple);
+// Stüdyo "seçim yapılmadı" bildirimi gönderdiyse ya da sıradaki iş buysa ana sayfadaki kart
+const modelStep = (couple) => ({ accent: true, eyebrow: couple.model_ask_at ? 'Stüdyonuzdan hatırlatma' : 'Fotoğraf seçiminiz tamam ✓', title: couple.model_ask_at ? 'Albüm modeliniz henüz seçilmedi' : 'Şimdi albüm modelinizi seçin', text: couple.album_design_state ? 'Modeli, rengi ve boyu seçip kapak yazısını onaylayın; albümünüz bu seçimle baskıya hazırlanır.' : 'Albümünüzün modelini, rengini ve boyunu seçin; kapak yazısını yazıp onaylayın. Seçtiğiniz modelle tasarıma başlayacağız.', href: '/panel/albumum', btn: 'Albümleri gör' });
 
 function nextStep(couple, { events, totalCount, favCount, editedCount, videoCount, stages, keepUntil = '' }) {
   const day = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
@@ -322,10 +319,11 @@ function nextStep(couple, { events, totalCount, favCount, editedCount, videoCoun
   const limit = couple.album_limit || 35;
   if (couple.delivery_only && !totalCount && !editedCount && !videoCount) return { title: 'Fotoğraflarınız hazırlanıyor', text: 'Yüklendiğinde size haber vereceğiz; buradan görüp albüm karelerinizi seçebileceksiniz.' };
   if (couple.contract_state === 'bekliyor') return { title: 'Sözleşmenizi onaylayın', text: 'Okuyup birkaç dakikada onaylayabilirsiniz.', href: '/panel/sozlesme', btn: 'Sözleşmeyi aç' };
+  if (couple.model_ask_at && needsAlbumModel(couple)) return modelStep(couple);
   if (upcoming && !parsePlan(couple).saved) return { title: 'Çekim günü planınızı doldurun', text: 'Saatleri ve adresleri yazın; ekibimiz hazırlığını bu plana göre yapar.', href: '/panel/plan', btn: 'Planı doldur' };
   if (totalCount && !couple.album_locked) return { title: 'Albüm fotoğraflarınızı seçin', text: favCount ? `${favCount} / ${limit} kare seçtiniz. Bitirince “Seçimi tamamladım”a basın.` : `Albümünüz için ${limit} kare seçin: beğendiğiniz fotoğrafın kalbine dokunun.`, href: '/panel/fotograflar?g=secim', btn: favCount ? 'Seçime devam et' : 'Seçime başla', ring: [favCount, limit] };
   // Fotoğraf seçimi bitti, albüm modeli henüz seçilmedi: model seçene kadar ana sayfada kalır
-  if (needsAlbumModel(couple)) return { accent: true, eyebrow: 'Fotoğraf seçiminiz tamam ✓', title: 'Şimdi albüm modelinizi seçin', text: 'Albümünüzün modelini, rengini ve boyunu seçin; kapak yazısını yazıp onaylayın. Seçtiğiniz modelle tasarıma başlayacağız.', href: '/panel/albumum', btn: 'Albümleri gör' };
+  if (needsAlbumModel(couple)) return modelStep(couple);
   const ao = couple.album_design_state ? require('../db').getOrder(couple.id) : null;
   if (ao && ao.state === 'onay') return { title: 'Albüm siparişinizi onaylayın', text: 'Paket, boyut, sayfa, model ve rengi kontrol edin; onayınızdan sonra albümünüz baskıya gider.', href: '/panel/siparis', btn: 'Siparişi aç' };
   const revised = couple.album_design_state === 'hazir' ? require('../db').revisedAlbumPages(couple.id).length : 0;

@@ -4833,3 +4833,10 @@ html.cmp-open{overflow:hidden}
 /* Seçimi duran çiftler: ilerleme çizgisi */
 .todo__pct{display:block;height:5px;border-radius:3px;background:#ece7dc;margin-top:8px;overflow:hidden}
 .todo__pct i{display:block;height:100%;width:0;background:var(--gold,#b49a66);border-radius:3px}
+
+/* Albüm seçtirme düğmeleri ve "Albüm seçmeyenler" listesi */
+.sectir{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.sectir form{display:contents}
+.sectir .btn{width:auto;flex:1 1 auto;white-space:nowrap}.sectir small{flex-basis:100%}.sectir small:empty{display:none}
+.osec ul{list-style:none;margin:0;padding:0}.osec li{padding:14px 0;border-top:1px solid var(--line,#ece7dc)}.osec li:first-child{border-top:0;padding-top:4px}
+.osec__h{display:flex;gap:12px;align-items:center}.osec__h a{color:inherit;text-decoration:none;min-width:0}.osec__h a b,.osec__h a span{display:block}.osec__h a span{font-size:.88rem}
+@media (min-width:700px){.sectir .btn{flex:0 0 auto}}

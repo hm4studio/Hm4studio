@@ -971,11 +971,24 @@ function favNotesBox(couple, csrf) {
 }
 
 // Çiftin katalogdan seçtiği albüm modeli ve kapak yazısı (Özet)
-function albumChoiceBox(couple) {
+// Model seçmeyen çift için: panele bildirim, WhatsApp, stüdyo seçsin (çift kartı ve Albüm siparişleri)
+function sectirActs(couple, csrf, { back = '', push = require('../db').listPushSubs('couple', couple.id).length > 0 } = {}) {
+  const wa = require('../whatsapp');
+  const base = `/admin/ciftler/${couple.id}`;
+  const asked = couple.model_ask_at ? new Date(couple.model_ask_at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  const href = couple.phone ? wa.waLink(couple.phone, wa.templateText('albumModel', { ad: couple.name, link: `${require('../config').siteUrl}/panel/albumum` })) : '';
+  return h`<div class="sectir" data-sectir>
+    <form method="post" action="${base}/album-iste">${csrfField(csrf)}<input type="hidden" name="back" value="${back}"><button class="btn btn--primary btn--sm" type="submit">${icon('bell')}${asked ? 'Yeniden bildir' : 'Bildirim gönder'}</button></form>
+    ${href ? h`<a class="btn btn--outline btn--sm" href="${href}" target="_blank" rel="noopener" data-sectir-wa="${base}/album-iste">${icon('whatsapp')}WhatsApp</a>` : ''}
+    <a class="btn btn--outline btn--sm" href="${base}/album-sec">Ben seçeyim</a>
+    <small class="muted" data-sectir-st>${asked ? `Bildirildi: ${asked}.` : ''}${push ? '' : ' Telefon bildirimi kapalı, yalnızca panelinde görür.'}</small>
+  </div>`;
+}
+
+function albumChoiceBox(couple, csrf) {
   let ch = null;
   try { ch = JSON.parse(couple.album_choice || 'null'); } catch { ch = null; }
-  if (!ch && !couple.album_locked) return '';
-  if (!ch && couple.album_design_state) return '';
+  if (!ch && !require('../model').missing(couple)) return '';
   const when = ch && ch.at ? new Date(ch.at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
   return h`<section class="panel-section achoice${ch ? '' : ' is-wait'}" aria-labelledby="ach-t">
     <div class="panel-section__head"><h2 class="panel-section__title" id="ach-t">Albüm seçimi</h2>
@@ -986,8 +999,8 @@ function albumChoiceBox(couple) {
         <div><dt>Boy</dt><dd>${ch.boy || ch.kod}</dd></div>
         <div><dt>Kapak yazısı</dt><dd>${ch.isim}${ch.tarih ? ` · ${ch.tarih}` : ''}</dd></div>
         ${ch.not ? h`<div class="achoice__note"><dt>Çiftin notu</dt><dd>${ch.not}</dd></div>` : ''}
-      </dl>${when ? h`<p class="muted achoice__at">Çift ${when} tarihinde seçti.</p>` : ''}`
-    : h`<p class="achoice__wait">${icon('clock')}<span><b>Model seçilmedi.</b> Fotoğraf seçimi tamam; çiftin ana sayfasında “Şimdi albüm modelinizi seçin” kartı duruyor.</span></p>`}
+      </dl>${when ? h`<p class="muted achoice__at">${ch.by === 'studyo' ? `Stüdyo ${when} tarihinde çift adına seçti.` : `Çift ${when} tarihinde seçti.`}</p>` : ''}`
+    : h`<p class="achoice__wait">${icon('clock')}<span><b>Model seçilmedi.</b> Çiftin paneline bildirim gönderin ya da onun adına siz seçin.</span></p>${sectirActs(couple, csrf)}`}
   </section>`;
 }
 
@@ -1080,7 +1093,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=149">
+<link rel="stylesheet" href="/css/style.css?v=150">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1266,7 +1279,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=149"></head>
+  <link rel="stylesheet" href="/css/style.css?v=150"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1534,7 +1547,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
     <div class="cd-pane" data-pane="ozet">
     ${journey.adminBlock(c, { couple, card, contract: ct, events: evs, totalCount, favCount }, { showRoad: false })}
     ${orderRow(couple)}
-    ${albumChoiceBox(couple)}
+    ${albumChoiceBox(couple, csrf)}
     ${favNotesBox(couple, csrf)}
     ${require('./swaps').adminBox(couple, swaps, csrf)}
     ${couple.delivery_only ? h`<section class="panel-section dlv-info" aria-labelledby="dlv-info-t">
@@ -1791,7 +1804,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
     </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=10', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1', '/js/isler.js?v=3'] });
+  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/sectir.js?v=1', '/js/kontrol.js?v=1', '/js/panel.js?v=10', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1', '/js/isler.js?v=3'] });
 }
 
 function calendar(c, { couples, monthEvents = [], prebookings = [], monthCounts = {}, ym = today().slice(0, 7), csrf, demoAdmin }) {
@@ -2114,6 +2127,7 @@ const MESSAGE_INFO = [
   ['sozlesmeOnay', 'Sözleşme onaylandı', 'Çift sözleşmeyi onaylayınca; teşekkür ve bilgi mesajı.', ['ad', 'link']],
   ['plan', 'Çekim planı hatırlatması', 'Çekimden 3 gün önce, gün planı doldurulmadıysa.', ['ad', 'gun', 'link']],
   ['fotograflar', 'Seçim fotoğrafları hazır', 'Seçim fotoğrafları ilk yüklendiğinde.', ['ad', 'link']],
+  ['albumModel', 'Albüm modeli seçtirme', 'Model seçmeyen çifte “WhatsApp” düğmesiyle.', ['ad', 'link']],
   ['secimDurdu', 'Seçim hatırlatması (yarım kaldı)', 'Bugün › Seçimi duran çiftler listesinde “Hatırlat” ile.', ['ad', 'secilen', 'kalan', 'link']],
   ['secimBitirmedi', 'Seçim hatırlatması (tamamlamadı)', 'Bütün kareleri seçip “Seçimi tamamladım” demeyen çifte.', ['ad', 'secilen', 'link']],
   ['secimBaslamadi', 'Seçim hatırlatması (başlamadı)', 'Fotoğrafları yüklenip hiç seçim yapmayan çifte.', ['ad', 'sinir', 'link']],
@@ -2929,6 +2943,7 @@ function packagesPage(c, { packages, pkg, csrf, flash: f, demoAdmin }) {
 }
 
 module.exports = {
+  sectirActs,
   activityPage,
   panelLoginsPage,
   staffAccount,

@@ -31,7 +31,7 @@ function register(router) {
   // Siparişler: tamamlanacak, çiftin onayında, laba gönderilecek, labda, gelen, planlanan
   router.get('/admin/siparisler', (req, res) => {
     if (!requireAdmin(req, res)) return;
-    html(res, views.listPage(getContent(), { rows: listRows(), ...ctx(req) }));
+    html(res, views.listPage(getContent(), { rows: listRows(), unchosen: require('../model').rows(db.listCouples()), ...ctx(req) }));
   });
 
   // Sipariş formu
