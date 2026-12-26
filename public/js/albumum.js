@@ -206,11 +206,39 @@
           }
         }
         g.putImageData(out, 0, 0);
-        resolve(cv.toDataURL('image/jpeg', 0.88));
+        const kumas = cv.toDataURL('image/jpeg', 0.88);
+        resolve({ kumas, kabartma: relief(g, cv, o, N) });
       };
       img.onerror = () => reject(new Error('doku'));
       img.src = src;
     });
+  }
+
+  // Kumaşın kabartması: dokunun açık-koyu iplerinden yüzey eğimi (normal haritası). Kenarlar sarar, ek yeri görünmez.
+  function relief(g, cv, o, N) {
+    const M = N - 1; // N, 2'nin kuvveti
+    let a = new Float32Array(N * N);
+    for (let p = 0; p < a.length; p += 1) a[p] = o[p * 4] + o[p * 4 + 1] + o[p * 4 + 2];
+    const blur = (src, rad) => { // kayan ortalama, iki yönde
+      let s = src;
+      for (const yatay of [true, false]) {
+        const t = new Float32Array(N * N); const at = yatay ? (i, j) => i * N + (j & M) : (i, j) => (j & M) * N + i;
+        for (let i = 0; i < N; i += 1) { let sum = 0; for (let j = -rad; j <= rad; j += 1) sum += s[at(i, j)]; for (let j = 0; j < N; j += 1) { t[at(i, j)] = sum / (2 * rad + 1); sum += s[at(i, j + rad + 1)] - s[at(i, j - rad)]; } }
+        s = t;
+      }
+      return s;
+    };
+    const ince = blur(a, 1); const kaba = blur(blur(a, 8), 8);
+    let v = 0; for (let p = 0; p < a.length; p += 1) { a[p] = ince[p] - kaba[p]; v += a[p] * a[p]; }
+    const k = 0.25 / Math.max(1.5, Math.sqrt(v / a.length)); // çok düz kumaşta (kadife) gürültü büyütülmesin
+    const im = g.createImageData(N, N); const d = im.data;
+    for (let y = 0; y < N; y += 1) for (let x = 0; x < N; x += 1) {
+      const nx = -(a[y * N + ((x + 1) & M)] - a[y * N + ((x - 1) & M)]) * k; const ny = (a[((y + 1) & M) * N + x] - a[((y - 1) & M) * N + x]) * k;
+      const l = Math.hypot(nx, ny, 1); const i = (y * N + x) * 4;
+      d[i] = (nx / l * 0.5 + 0.5) * 255; d[i + 1] = (ny / l * 0.5 + 0.5) * 255; d[i + 2] = (0.5 / l + 0.5) * 255; d[i + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    return cv.toDataURL('image/jpeg', 0.92);
   }
 
   let seq = 0;
@@ -220,8 +248,8 @@
     btn.setAttribute('aria-disabled', 'true'); btn.classList.add('is-busy'); if (label) label.textContent = 'Hazırlanıyor…';
     try {
       const sw = form.querySelector('input[name="renk"]:checked + img');
-      const [{ yaldiz, foto }, kumas] = await Promise.all([decal(boy), fabric(sw ? sw.src : '')]);
-      const r = await fetch('/panel/albumum/ar', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ no: form.dataset.akForm, renk, boy, yaldiz, kumas, foto }) });
+      const [{ yaldiz, foto }, { kumas, kabartma }] = await Promise.all([decal(boy), fabric(sw ? sw.src : '')]);
+      const r = await fetch('/panel/albumum/ar', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ no: form.dataset.akForm, renk, boy, yaldiz, kumas, kabartma, foto }) });
       if (!r.ok) throw new Error('hata');
       const u = await r.json();
       if (my !== seq) return;

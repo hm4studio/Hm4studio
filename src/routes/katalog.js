@@ -165,8 +165,8 @@ function register(router) {
     const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.yaldiz || ''));
     const f = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.foto || ''));
     try {
-      const k = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.kumas || ''));
-      json(res, ar.build({ doku: renk.doku, kumas: k ? Buffer.from(k[1], 'base64') : null, boy: boy.ad, yaldiz: m ? Buffer.from(m[1], 'base64') : null, foto: f ? Buffer.from(f[1], 'base64') : null }));
+      const jpg = (v) => { const x = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(v || '')); return x ? Buffer.from(x[1], 'base64') : null; };
+      json(res, ar.build({ doku: renk.doku, kumas: jpg(b.kumas), kabartma: jpg(b.kabartma), boy: boy.ad, yaldiz: m ? Buffer.from(m[1], 'base64') : null, foto: f ? Buffer.from(f[1], 'base64') : null }));
     } catch (err) { throw new HttpError(400, err.message); }
   });
   router.get('/panel/albumum/:no/onay', (req, res, { params, query }) => {

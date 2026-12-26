@@ -176,7 +176,7 @@ function coupleList(c, o) {
     </article>`)}</div>
     <p class="muted ak-empty" data-ak-empty hidden>Henüz favori yok.</p>`}
   </div>`;
-  return shell(c, o, body, ['/js/albumum.js?v=8']);
+  return shell(c, o, body, ['/js/albumum.js?v=9']);
 }
 
 function coupleDetail(c, o) {
@@ -215,7 +215,7 @@ function coupleDetail(c, o) {
       </form>
     </div>
   </div>`;
-  return shell(c, o, body, ['/js/albumum.js?v=8']);
+  return shell(c, o, body, ['/js/albumum.js?v=9']);
 }
 
 function coupleConfirm(c, o) {
@@ -235,6 +235,6 @@ function coupleConfirm(c, o) {
       <button class="btn btn--primary btn--block" type="submit">${icon('check')}Onayla ve gönder</button>
     </form>
   </div>`;
-  return shell(c, o, body, ['/js/albumum.js?v=8']);
+  return shell(c, o, body, ['/js/albumum.js?v=9']);
 }
 module.exports = { listPage, editPage, coupleList, coupleDetail, coupleConfirm };
