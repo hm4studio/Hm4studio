@@ -62,7 +62,7 @@
   try { SPEC = JSON.parse(form.dataset.akTasarim || '[]'); } catch { SPEC = []; }
   const loadImg = (src) => new Promise((resolve) => { if (!src) { resolve(null); return; } const im = new Image(); im.onload = () => resolve(im); im.onerror = () => resolve(null); im.src = src; });
   let photoP = null;
-  const METAL = { altin: ['#f4dc9c', '#c9a256', '#e9cf8a'], gumus: ['#f2f2f2', '#a9abae', '#dcdcdc'] };
+  const METAL = { altin: ['#f4dc9c', '#c9a256', '#e9cf8a'], gumus: ['#ffffff', '#cfd1d4', '#f3f3f3'] };
   const rnd = (() => { let x = 7; return () => { x = (x * 16807) % 2147483647; return x / 2147483647; }; })();
 
   function shapePath(g, el, W, H, grow = 0) {
@@ -97,7 +97,9 @@
     g.restore();
   }
 
-  async function decal(boy) {
+  // Koyu kumaşa koyu yazı ve çizgi okunmaz: doğrudan kumaşa basılanlar gümüş yaldız olur (ahşap/beyaz panel üstündekiler koyu kalır)
+  const KOYU_KUMAS = 90;
+  async function decal(boy, parlak) {
     const m = /^(\d{2})x(\d{2,3})$/.exec(boy) || [0, 30, 60];
     const hcm = Number(m[1]); const wcm = Number(m[2]) / 2 - 1.3;
     const H = 1024; const W = Math.round((H * wcm) / hcm);
@@ -109,7 +111,14 @@
 
     // Baskı katmanı (fotoğraf, koyu yazı…) yaldızın altında durur: sonra çizilen baskı öğesi, altındaki yaldızı siler
     const both = (draw) => { draw(gf); gm.save(); gm.globalCompositeOperation = 'destination-out'; draw(gm); gm.restore(); usedF = true; };
-    for (const el of SPEC) {
+    const gumusle = (el) => {
+      if (el.m !== 'koyu' || parlak > KOYU_KUMAS || !['yazi', 'cizgi', 'cerceve'].includes(el.t)) return el;
+      const b = el.t === 'yazi' ? [el.p[0] * W, el.p[1] * H, 0, 0] : bounds(el, W, H);
+      const x = Math.max(0, Math.min(W - 1, Math.round(b[0] + b[2] / 2))); const y = Math.max(0, Math.min(H - 1, Math.round(b[1] + b[3] / 2)));
+      return gf.getImageData(x, y, 1, 1).data[3] ? el : { ...el, m: 'gumus' };
+    };
+    for (const ham of SPEC) {
+      const el = gumusle(ham);
       if (el.t === 'panel') { const d = (g) => { shapePath(g, el, W, H); fillMat(g, el.m, bounds(el, W, H), H); }; if (METAL[el.m]) d(gm); else both(d); }
       else if (el.t === 'foto') {
         if (el.kenar) { const d = (g) => { shapePath(g, el, W, H, el.kenar.w * H); fillMat(g, el.kenar.m, bounds(el, W, H), H); }; if (METAL[el.kenar.m]) d(gm); else both(d); }
@@ -207,7 +216,7 @@
         }
         g.putImageData(out, 0, 0);
         const kumas = cv.toDataURL('image/jpeg', 0.88);
-        resolve({ kumas, kabartma: relief(g, cv, o, N) });
+        resolve({ parlak: mean[0] * 0.299 + mean[1] * 0.587 + mean[2] * 0.114, kumas, kabartma: relief(g, cv, o, N) });
       };
       img.onerror = () => reject(new Error('doku'));
       img.src = src;
@@ -248,7 +257,8 @@
     btn.setAttribute('aria-disabled', 'true'); btn.classList.add('is-busy'); if (label) label.textContent = 'Hazırlanıyor…';
     try {
       const sw = form.querySelector('input[name="renk"]:checked + img');
-      const [{ yaldiz, foto }, { kumas, kabartma }] = await Promise.all([decal(boy), fabric(sw ? sw.src : '')]);
+      const { parlak, kumas, kabartma } = await fabric(sw ? sw.src : '');
+      const { yaldiz, foto } = await decal(boy, parlak);
       const r = await fetch('/panel/albumum/ar', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ no: form.dataset.akForm, renk, boy, yaldiz, kumas, kabartma, foto }) });
       if (!r.ok) throw new Error('hata');
       const u = await r.json();
