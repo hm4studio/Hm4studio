@@ -53,7 +53,7 @@
     // varsayılan kadrajlar saklanmaz (taslak küçük kalsın)
     const crop = {};
     Object.entries(S.crop).forEach(([k, c2]) => { if (c2 && (Math.abs(c2.z - 1) > 0.001 || Math.abs(c2.ox) > 0.0005 || Math.abs(c2.oy) > 0.0005)) crop[k] = c2; });
-    return { v: 2, set: S.set, cfg: v, pages: S.pages, tpl: S.tpl, crop, sheet: S.sheet, sent: S.sent, sentV: 2, extra: S.extra, adj: S.adj, gap: S.gap, lock: S.lock };
+    return { v: 2, set: S.set, cfg: v, pages: S.pages, tpl: S.tpl, crop, sheet: S.sheet, sent: S.sent, sentV: 2, sendPend: Boolean(S.sendPend), extra: S.extra, adj: S.adj, gap: S.gap, lock: S.lock };
   }
   let dirty = false;
   // Sayfadan çıkarken bekleyen kaydı hemen gönder (keepalive: sayfa kapansa da istek tamamlanır)
@@ -407,9 +407,11 @@
   async function autoBuild() {
     if (!S.photos.length) { status('Önce fotoğraf ekleyin.'); return; }
     const placed = S.pages.flat();
-    if (placed.length && !window.confirm('Yerleşim silinip fotoğraflar yeniden dizilsin mi? (Kenara aldıklarınız kenarda kalır.)')) return;
+    if (placed.length && !window.confirm('Yerleşim silinip fotoğraflar yeniden dizilsin mi?')) return;
     if (byId('sortMode').value === 'color') { status('Tonlar inceleniyor…'); await Promise.all(S.photos.map(ensureColor)); }
-    const outSet = new Set(placed.length ? S.out : []);
+    // Kenardakiler arasında çiftin sonradan seçtiği kareler de olabilir: sorulmadan dışarıda bırakılmaz
+    const withOut = placed.length && S.out.length ? window.confirm(`“Kenarda” ${S.out.length} fotoğraf var (sonradan seçilenler de burada bekler). Onlar da dizilsin mi?\n\nTamam: hepsi dizilir · İptal: kenarda kalırlar`) : false;
+    const outSet = new Set(placed.length && !withOut ? S.out : []);
     const keep = S.photos.filter((p) => !outSet.has(p.id));
     if (keep.length > 8 * cfg().leaves) byId('leaves').value = Math.ceil(keep.length / 8);
     const c = cfg(), per = byId('perPage').value;
@@ -1427,9 +1429,10 @@
     const items = list.map((leaf, n) => ({ leaf, num: n + 1, sig: leafSig(leaf) }));
     const todo = items.filter((x) => S.sent[x.num] !== x.sig || !names.has(pageName(x.num)));
     const stale = S.albumPages.map((p) => p.name).filter((nm) => { const m = /^Yaprak (\d{2,3})\.jpg$/.exec(nm); return m && +m[1] > list.length; });
-    if (!todo.length && !stale.length) { status('Değişen yaprak yok; çiftin onayındaki sayfalar güncel.'); return; }
+    const waiting = S.sendPend || S.couple.design === ''; // sayfalar hazır ama çifte hiç gitmemiş
+    if (!todo.length && !stale.length && !waiting) { status('Değişen yaprak yok; çiftin onayındaki sayfalar güncel.'); return; }
     const keep = items.length - todo.length;
-    const msg = `${todo.length} yaprak aktarılıp çiftin onayına gönderilecek${keep ? `, ${keep} yaprak aynı kaldığı için onayı korunacak` : ''}${stale.length ? `, artık olmayan ${stale.length} eski yaprak silinecek` : ''}. Çifte bildirim gider. Devam edilsin mi?`;
+    const msg = !todo.length && !stale.length ? 'Yapraklar hazır ama çiftin onayına gönderilmemiş. Şimdi gönderilsin mi? Çifte bildirim gider.' : `${todo.length} yaprak aktarılıp çiftin onayına gönderilecek${keep ? `, ${keep} yaprak aynı kaldığı için onayı korunacak` : ''}${stale.length ? `, artık olmayan ${stale.length} eski yaprak silinecek` : ''}. Çifte bildirim gider. Devam edilsin mi?`;
     if (!window.confirm(msg)) return;
     busy(true);
     try {
@@ -1450,7 +1453,8 @@
           headers: { 'X-CSRF-Token': csrf, 'X-Parts': `thumb:${thumb.size},display:${display.size}`, 'X-Filename': encodeURIComponent(pageName(num)), 'Content-Type': 'application/octet-stream' },
         });
         if (!r.ok) throw new Error('upload');
-        S.sent[num] = sig;
+        S.sent[num] = sig; S.sendPend = true;
+        if (!names.has(pageName(num))) { names.add(pageName(num)); S.albumPages.push({ name: pageName(num), status: '', note: '' }); }
       }
       if (stale.length) {
         await fetch(`${base}/tasarimci/sayfa-sil`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ names: stale }) });
@@ -1458,7 +1462,9 @@
       }
       await saveNow();
       // Çiftin onayına gönder (düzeltme turuysa çifte "değişiklikleriniz yapıldı" bildirimi gider)
-      await fetch(`${base}/album-gonder.json`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: '{}' });
+      const sentRes = await fetch(`${base}/album-gonder.json`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: '{}' });
+      if (!sentRes.ok) throw new Error('gonder');
+      S.sendPend = false; await saveNow().catch(() => {});
       status('Aktarıldı ve çiftin onayına gönderildi.');
       sending = false;
       window.location.href = `${base}#album`;
@@ -1817,6 +1823,7 @@
       const d0 = data.draft && (data.draft.set || 'secim') === data.set && !switching ? data.draft : null;
       S.extra = d0 && Array.isArray(d0.extra) ? d0.extra.filter((id) => S.pool.some((p) => p.id === id)) : [];
       S.sent = d0 && d0.sent ? d0.sent : {};
+      S.sendPend = Boolean(d0 && d0.sendPend); // yapraklar yüklendi ama onaya gönderme yarıda kaldı
       S.sentV = d0 && d0.sentV ? d0.sentV : 1;
       S.photos = [...data.photos, ...S.pool.filter((p) => S.extra.includes(p.id))]; indexPhotos();
       $('[data-set]').hidden = !(data.favCount && data.editedCount);

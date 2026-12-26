@@ -151,7 +151,7 @@ function register(router) {
     const set = want === 'duzenli' && editedCount ? 'duzenli' : favCount ? 'secim' : 'duzenli';
     json(res, {
       set, favCount, editedCount,
-      couple: { id: couple.id, name: couple.name, locked: Boolean(couple.album_locked), refNo: couple.ref_no || '' },
+      couple: { id: couple.id, name: couple.name, locked: Boolean(couple.album_locked), refNo: couple.ref_no || '', design: couple.album_design_state || '' },
       ...photoSets(couple, set),
       draft,
       albumPages: db.listAlbumPages(couple.id).map((p) => ({ id: p.id, name: p.original_name, status: p.status, note: p.note, version: p.version })),
