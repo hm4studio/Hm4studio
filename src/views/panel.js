@@ -304,7 +304,7 @@ function coupleShell(c, { couple, page, csrf, flash: f, body, scripts = [] }) {
 // Seçim kilitli, tasarım/sipariş başlamadı, katalogda model var ve çift henüz seçmedi
 const needsAlbumModel = (couple) => require('../model').wanted(couple);
 // Stüdyo "seçim yapılmadı" bildirimi gönderdiyse ya da sıradaki iş buysa ana sayfadaki kart
-const modelStep = (couple) => ({ accent: true, eyebrow: couple.model_ask_at ? 'Stüdyonuzdan hatırlatma' : 'Fotoğraf seçiminiz tamam ✓', title: couple.model_ask_at ? 'Albüm modeliniz henüz seçilmedi' : 'Şimdi albüm modelinizi seçin', text: couple.album_design_state ? 'Modeli, rengi ve boyu seçip kapak yazısını onaylayın; albümünüz bu seçimle baskıya hazırlanır.' : 'Albümünüzün modelini, rengini ve boyunu seçin; kapak yazısını yazıp onaylayın. Seçtiğiniz modelle tasarıma başlayacağız.', href: '/panel/albumum', btn: 'Albümleri gör' });
+const modelStep = (couple) => ({ accent: true, eyebrow: couple.model_ask_at ? 'Stüdyonuzdan hatırlatma' : 'Fotoğraf seçiminiz tamam ✓', title: couple.model_ask_at ? 'Albümünüzü seçin' : 'Şimdi albümünüzü seçin', text: 'Beğendiğiniz albüme dokunun, rengini seçin. Bir dakika sürer.', href: '/panel/albumum', btn: 'Albümümü seç' });
 
 function nextStep(couple, { events, totalCount, favCount, editedCount, videoCount, stages, keepUntil = '' }) {
   const day = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);

@@ -220,7 +220,7 @@
         "ad",
         "link"
       ],
-      "metin": "Merhaba {ad}, albümünüzün modelini, rengini ve kapak yazısını buradan seçebilirsiniz, birkaç dakika sürer.\n\n{link}\n\nKararsız kalırsanız yardımcı olalım. HM4 Studio"
+      "metin": "Merhaba {ad}, albümünüzü seçme zamanı. Bağlantıya dokunun, beğendiğiniz albümü seçin; bir dakika sürer.\n\n{link}\n\nKararsız kalırsanız yardımcı olalım. HM4 Studio"
     }
   },
   "kurallar": {

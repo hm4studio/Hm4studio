@@ -26,7 +26,7 @@ async function imageBody(req) {
 }
 
 // Çiftin albüm seçimi (couples.album_choice JSON) — tasarım başlayınca ya da sipariş onaya gidince kilitlenir
-const { choiceOf, locked: lockedFor, missing } = require('../model');
+const { choiceOf, locked: lockedFor, askable } = require('../model');
 // Kapak fotoğrafı için çiftin bir fotoğrafı: albüm kapağı → kapak fotoğrafı → ilk favori → ilk fotoğraf; yoksa portfolyodan
 function coverPhoto(c) {
   const id = c.album_cover_id || c.cover_photo_id || db.firstCouplePhotoId(c.id);
@@ -84,7 +84,7 @@ function register(router) {
     const item = katalog.forCouples().find((m) => m.no === Number(params.no));
     if (!item) return redirect(res, x.base);
     const ch = choiceOf(x.couple); const mine = ch && ch.no === item.no;
-    html(res, views.coupleDetail(getContent(), { ...x, item, pick: { renk: query.get('renk') || (mine ? ch.renk : ''), boy: query.get('boy') || (mine ? ch.kod : '') }, names: namesOf(x.couple, ch), date: ch ? ch.tarih : dateTr(x.couple.event_date), photo: coverPhoto(x.couple), locked: false }));
+    html(res, views.coupleDetail(getContent(), { ...x, item, pick: { renk: query.get('renk') || (mine ? ch.renk : ''), boy: query.get('boy') || (mine ? ch.kod : '') }, names: namesOf(x.couple, ch), date: ch ? ch.tarih : dateTr(x.couple.event_date), note: (ch && ch.not) || '', photo: coverPhoto(x.couple), locked: false }));
   });
   router.get('/admin/ciftler/:id/album-sec/:no/onay', (req, res, { params, query }) => {
     const x = forCouple(req, res, params.id); if (!x) return;
@@ -111,13 +111,13 @@ function register(router) {
     checkCsrf(req, wantsJson ? undefined : form.csrf);
     const couple = db.getCouple(Number(params.id) || 0);
     if (!couple) throw new HttpError(404, 'Çift bulunamadı');
-    if (!missing(couple)) throw new HttpError(409, 'Bu çiftin albüm seçimi beklenmiyor.');
+    if (!askable(couple)) throw new HttpError(409, 'Bu çiftin albüm seçimi beklenmiyor.');
     db.setModelAsk(couple.id);
     if (wantsJson) return json(res, { ok: true });
     const push = require('../push');
     const has = db.listPushSubs('couple', couple.id).length > 0;
-    if (has) push.toCouple(couple.id, { title: 'Albüm modeliniz henüz seçilmedi', body: 'Modeli, rengi ve kapak yazısını birkaç dakikada seçebilirsiniz.', url: '/panel/albumum', tag: 'album-model' }).catch(() => {});
-    setFlash(req, { message: has ? `${couple.name} çiftinin paneline ve telefonuna bildirim gönderildi.` : `${couple.name} çiftinin paneline düştü. Telefon bildirimleri kapalı; WhatsApp’tan da haber verin.`, type: 'success' });
+    if (has) push.toCouple(couple.id, { title: 'Albüm modeliniz henüz seçilmedi', body: 'Dokunun, beğendiğiniz albümü seçin.', url: '/panel/albumum', tag: 'album-model' }).catch(() => {});
+    setFlash(req, { message: has ? `${couple.name} çiftinin paneline ve telefonuna bildirim gönderildi.` : `${couple.name} çiftinin paneline düştü. Telefon bildirimi kapalı, panelini açınca görür.`, type: 'success' });
     redirect(res, form.back === 'siparisler' ? '/admin/siparisler' : `/admin/ciftler/${couple.id}`);
   });
 
@@ -206,7 +206,7 @@ function register(router) {
     const couple = db.getCouple(req.session.userId);
     const items = katalog.forCouples();
     const mz = query.get('m') || '';
-    html(res, views.coupleList(getContent(), { couple, items, malzeme: items.some((x) => x.malzeme.includes(mz)) ? mz : '', choice: choiceOf(couple), locked: lockedFor(couple), csrf: req.session.csrf, flash: takeFlash(req) }));
+    html(res, views.coupleList(getContent(), { couple, items, malzeme: items.some((x) => x.malzeme.includes(mz)) ? mz : '', choice: choiceOf(couple), locked: lockedFor(couple), change: query.get('degistir') === '1', csrf: req.session.csrf, flash: takeFlash(req) }));
   });
   router.get('/panel/albumum/:no', (req, res, { params, query }) => {
     if (!requireCouple(req, res)) return;
@@ -217,7 +217,7 @@ function register(router) {
     const pick = { renk: query.get('renk') || (ch && ch.no === item.no ? ch.renk : ''), boy: query.get('boy') || (ch && ch.no === item.no ? ch.kod : '') };
     const names = (ch && ch.isim) || String(couple.name || '').replace(/\s+(ve|&|-)\s+/i, ' & ');
     const date = ch ? ch.tarih : dateTr(couple.event_date);
-    html(res, views.coupleDetail(getContent(), { couple, item, pick, names, date, photo: coverPhoto(couple), locked: lockedFor(couple), csrf: req.session.csrf, flash: takeFlash(req) }));
+    html(res, views.coupleDetail(getContent(), { couple, item, pick, names, date, note: (ch && ch.not) || '', photo: coverPhoto(couple), locked: lockedFor(couple), csrf: req.session.csrf, flash: takeFlash(req) }));
   });
   // "Masamda gör": seçilen renk + boy + kapak yazısıyla 3D dosya (kapak yazısı PNG'sini tarayıcı çizer)
   // Admin: çiftin seçtiği albümü (renk, boy, kapak yazısıyla) önizle ve "Masamda gör"
@@ -268,7 +268,6 @@ function register(router) {
     const couple = db.getCouple(req.session.userId);
     if (lockedFor(couple)) { setFlash(req, { message: 'Albümünüz tasarıma alındı; seçim değişikliği için stüdyoya yazın.', type: 'error' }); return redirect(res, '/panel/albumum'); }
     if (!saveChoice(req, res, couple, form, '/panel/albumum')) return;
-    setFlash(req, { message: 'Albüm seçiminiz stüdyomuza iletildi.', type: 'success' });
     redirect(res, '/panel/albumum');
   });
 }

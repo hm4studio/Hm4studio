@@ -971,26 +971,33 @@ function favNotesBox(couple, csrf) {
 }
 
 // Çiftin katalogdan seçtiği albüm modeli ve kapak yazısı (Özet)
-// Model seçmeyen çift için: panele bildirim, WhatsApp, stüdyo seçsin (çift kartı ve Albüm siparişleri)
+// Model seçmeyen çift için tek düğme: paneline kart düşer; telefon bildirimi kapalıysa hazır WhatsApp mesajı da açılır
 function sectirActs(couple, csrf, { back = '', push = require('../db').listPushSubs('couple', couple.id).length > 0 } = {}) {
   const wa = require('../whatsapp');
   const base = `/admin/ciftler/${couple.id}`;
   const asked = couple.model_ask_at ? new Date(couple.model_ask_at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
-  const href = couple.phone ? wa.waLink(couple.phone, wa.templateText('albumModel', { ad: couple.name, link: `${require('../config').siteUrl}/panel/albumum` })) : '';
+  const href = !push && couple.phone ? wa.waLink(couple.phone, wa.templateText('albumModel', { ad: couple.name, link: `${require('../auth').loginLink(couple.id, couple.password_hash || require('../db').getCouple(couple.id).password_hash)}?git=album` })) : '';
+  const label = asked ? 'Tekrar iste' : 'Albüm seçtir';
   return h`<div class="sectir" data-sectir>
-    <form method="post" action="${base}/album-iste">${csrfField(csrf)}<input type="hidden" name="back" value="${back}"><button class="btn btn--primary btn--sm" type="submit">${icon('bell')}${asked ? 'Yeniden bildir' : 'Bildirim gönder'}</button></form>
-    ${href ? h`<a class="btn btn--outline btn--sm" href="${href}" target="_blank" rel="noopener" data-sectir-wa="${base}/album-iste">${icon('whatsapp')}WhatsApp</a>` : ''}
-    <a class="btn btn--outline btn--sm" href="${base}/album-sec">Ben seçeyim</a>
-    <small class="muted" data-sectir-st>${asked ? `Bildirildi: ${asked}.` : ''}${push ? '' : ' Telefon bildirimi kapalı, yalnızca panelinde görür.'}</small>
+    ${href ? h`<a class="btn btn--primary btn--sm" href="${href}" target="_blank" rel="noopener" data-sectir-wa="${base}/album-iste">${icon('book')}${label}</a>`
+    : h`<form method="post" action="${base}/album-iste">${csrfField(csrf)}<input type="hidden" name="back" value="${back}"><button class="btn btn--primary btn--sm" type="submit">${icon('book')}${label}</button></form>`}
+    <a class="sectir__me" href="${base}/album-sec">Ben seçeyim</a>
+    <small class="muted" data-sectir-st>${asked ? `İstendi: ${asked}` : push ? 'Paneline ve telefonuna düşer' : href ? 'Paneline düşer, WhatsApp mesajı açılır' : 'Paneline düşer'}</small>
   </div>`;
+}
+// Çift kartının üstü: model seçilmediyse tek düğmeli şerit
+function sectirBar(couple, csrf, photos) {
+  const model = require('../model');
+  if (!(photos ? model.askable(couple) : model.missing(couple))) return ''; // yeni randevuda, fotoğraf yokken görünmez
+  return h`<section class="sectirbar" aria-label="Albüm modeli"><b>${icon('clock')}Albüm modeli seçilmedi</b>${sectirActs(couple, csrf)}</section>`;
 }
 
 function albumChoiceBox(couple, csrf) {
   let ch = null;
   try { ch = JSON.parse(couple.album_choice || 'null'); } catch { ch = null; }
-  if (!ch && !require('../model').missing(couple)) return '';
+  if (!ch) return '';
   const when = ch && ch.at ? new Date(ch.at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
-  return h`<section class="panel-section achoice${ch ? '' : ' is-wait'}" aria-labelledby="ach-t">
+  return h`<section class="panel-section achoice" aria-labelledby="ach-t">
     <div class="panel-section__head"><h2 class="panel-section__title" id="ach-t">Albüm seçimi</h2>
       ${ch ? h`<a class="btn btn--outline btn--sm" href="/admin/album/onizle?cift=${couple.id}">${icon('book')}Modeli gör</a>` : ''}</div>
     ${ch ? h`<dl class="achoice__l">
@@ -1000,7 +1007,7 @@ function albumChoiceBox(couple, csrf) {
         <div><dt>Kapak yazısı</dt><dd>${ch.isim}${ch.tarih ? ` · ${ch.tarih}` : ''}</dd></div>
         ${ch.not ? h`<div class="achoice__note"><dt>Çiftin notu</dt><dd>${ch.not}</dd></div>` : ''}
       </dl>${when ? h`<p class="muted achoice__at">${ch.by === 'studyo' ? `Stüdyo ${when} tarihinde çift adına seçti.` : `Çift ${when} tarihinde seçti.`}</p>` : ''}`
-    : h`<p class="achoice__wait">${icon('clock')}<span><b>Model seçilmedi.</b> Çiftin paneline bildirim gönderin ya da onun adına siz seçin.</span></p>${sectirActs(couple, csrf)}`}
+      : ''}
   </section>`;
 }
 
@@ -1093,7 +1100,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=150">
+<link rel="stylesheet" href="/css/style.css?v=151">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1279,7 +1286,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=150"></head>
+  <link rel="stylesheet" href="/css/style.css?v=151"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1533,6 +1540,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
       </nav>`;
     })()}
     ${flashBlock(f)}
+    ${sectirBar(couple, csrf, totalCount)}
     ${downloadAccess(couple, csrf)}
     ${shareAccess(couple, csrf)}
     ${flashBox(couple, csrf)}

@@ -157,7 +157,7 @@ function register(router) {
   });
 
   // Tek dokunuşla giriş (stüdyonun WhatsApp'tan gönderdiği bağlantı)
-  router.get('/g/:token', (req, res, { params }) => {
+  router.get('/g/:token', (req, res, { params, query }) => {
     if (auth.isRateLimited(req)) return redirect(res, '/giris');
     const couple = auth.checkLoginToken(params.token);
     if (!couple) {
@@ -166,7 +166,7 @@ function register(router) {
     }
     auth.clearFailures(req);
     auth.startSession(res, 'couple', couple.id);
-    redirect(res, '/panel');
+    redirect(res, query.get('git') === 'album' ? '/panel/albumum' : '/panel');
   });
 
   // ── Çıkış (çift ve admin ortak) ──

@@ -33,7 +33,7 @@
 
   for (const inp of document.querySelectorAll('[data-ak-in]')) {
     const out = document.querySelector(`[data-ak-pv="${inp.dataset.akIn}"]`);
-    inp.addEventListener('input', () => { if (out) out.textContent = inp.value; });
+    inp.addEventListener('input', () => { if (out) out.textContent = inp.value; const d = inp.closest('[data-ak-form]')?.dataset; if (d) d[inp.dataset.akIn === 'isim' ? 'akIsim' : 'akTarih'] = inp.value; });
   }
 })();
 
