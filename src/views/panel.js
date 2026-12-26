@@ -97,7 +97,7 @@ function formatDate(iso) {
 }
 
 // Çift ve admin galerilerinde ortak fotoğraf kutusu
-function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFav, noDownload, noSave = false, coverAction, isCover, albumCover = null, albumCoverEndpoint = '', noteEndpoint = '', swapAction = '', isNew = null, okAction = '' }) {
+function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFav, noDownload, noSave = false, coverAction, isCover, albumCover = null, albumCoverEndpoint = '', noteEndpoint = '', swapAction = '', isNew = null, okAction = '', sealed = false }) {
   const fav = Boolean(p.is_fav);
   const hasNote = Boolean(fav && (p.fav_note || p.fav_tag));
   return h`
@@ -107,11 +107,12 @@ function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFa
     <a class="tile__img" href="/m/${p.id}/display${mv(p)}" data-lb data-caption="${p.original_name || ''}"${noSave ? '' : raw(` data-dl="/m/${p.id}/${p.original_ext ? 'original' : 'display'}?indir=1"`)}>
       <img src="/m/${p.id}/thumb${mv(p)}" alt="${p.original_name || 'Fotoğraf'}" loading="lazy" decoding="async" width="${p.w || 640}" height="${p.h || 640}">
     </a>
-    ${okAction ? h`<form method="post" action="${okAction}" class="tile__ok">
+    ${okAction && !sealed ? h`<form method="post" action="${okAction}" class="tile__ok">
         <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="ok" value="${p.warn_ok ? '' : '1'}">
         <button type="submit" class="${p.warn_ok ? 'is-on' : ''}" aria-label="Bilerek böyle, uyarı çıkmasın" title="${p.warn_ok ? 'Bilerek işaretli (uyarı çıkmaz)' : 'Bilerek böyle: uyarı çıkmasın'}">${icon('check')}</button>
       </form>` : ''}
-    <div class="tile__bar">
+    ${sealed ? h`${fav && !noFav ? h`<span class="tile__heart" title="Albümde">${icon('heart')}</span>` : ''}${isCover ? h`<span class="tile__cover">Galeri kapağı</span>` : ''}
+    <div class="tile__bar">${noDownload || noSave ? '' : h`<a class="tile__btn" href="/m/${p.id}/${p.original_ext ? 'original' : 'display'}?indir=1" aria-label="İndir">${icon('download')}</a>`}</div>` : h`<div class="tile__bar">
       ${noFav ? h`<span></span>` : h`<button type="button" class="tile__fav" data-fav="${favEndpoint}" data-photo="${p.id}" aria-pressed="${fav ? 'true' : 'false'}"${favEndpoint === '/panel/favori' && !p.warn_ok ? raw(` data-check="/m/${p.id}/display${mv(p)}"`) : ''} aria-label="${fav ? 'Albümden çıkar' : 'Albüme ekle'}"${locked ? raw(' disabled') : ''}>
         ${icon('heart')}
       </button>`}
@@ -127,7 +128,7 @@ function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFa
         <input type="hidden" name="csrf" value="${csrf}">
         <button type="submit" class="tile__btn tile__btn--danger" aria-label="Sil">${icon('trash')}</button>
       </form>` : ''}
-    </div>
+    </div>`}
   </li>`;
 }
 

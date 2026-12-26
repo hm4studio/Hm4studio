@@ -1703,12 +1703,23 @@ function register(router) {
   });
 
   // Çiftin Fotoğraflar sayfasındaki tam ekran kapak (aynı fotoğrafa tekrar basınca kaldırılır)
+  // Tamamlanan albüm seçiminin kilidi
+  const sealed = (k) => Boolean(k.album_locked && !k.sel_open);
+  router.post('/admin/ciftler/:id/secim-kilidi', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    db.setSelOpen(couple.id, form.open === '1');
+    redirect(res, `/admin/ciftler/${couple.id}#foto`);
+  });
+
   router.post('/admin/ciftler/:id/kapak/:pid', async (req, res, { params }) => {
     const form = await formGuard(req, res);
     if (!form) return;
     const couple = getCoupleOr404(params.id);
     const photo = db.getPhoto(toId(params.pid));
     if (!photo || photo.couple_id !== couple.id) throw new HttpError(404, 'Bulunamadı');
+    if (sealed(couple)) { setFlash(req, { message: 'Seçim kilitli. Önce kilidi açın.', type: 'error' }); return redirect(res, `/admin/ciftler/${couple.id}#foto`); }
     const off = couple.cover_photo_id === photo.id;
     db.setCoverPhoto(couple.id, off ? null : photo.id);
     setFlash(req, { message: off ? 'Kapak kaldırıldı; sistem otomatik seçecek.' : 'Kapak fotoğrafı seçildi. Çift, Fotoğraflar sayfasını bu fotoğrafla açılmış görecek.', type: 'success' });
@@ -1721,6 +1732,7 @@ function register(router) {
     const couple = getCoupleOr404(params.id);
     const photo = db.getPhoto(toId(params.pid));
     if (!photo || photo.couple_id !== couple.id) throw new HttpError(404, 'Bulunamadı');
+    if (sealed(couple) && photo.kind !== 'duzenli') { setFlash(req, { message: 'Seçim kilitli. Önce kilidi açın.', type: 'error' }); return redirect(res, `/admin/ciftler/${couple.id}#foto`); }
     db.deletePhoto(photo.id);
     media.removeCouplePhoto(couple.id, photo.file_key);
     setFlash(req, { message: 'Fotoğraf silindi.', type: 'success' });
@@ -1733,6 +1745,7 @@ function register(router) {
     const { photoId, on } = await readJson(req);
     const photo = db.getPhoto(toId(photoId));
     if (!photo || photo.couple_id !== couple.id || photo.kind === 'duzenli') throw new HttpError(404, 'Bulunamadı');
+    if (sealed(couple)) throw new HttpError(409, 'Seçim kilitli. Önce kilidi açın.');
     db.setFavorite(couple.id, photo.id, Boolean(on));
     json(res, { ok: true, on: Boolean(on), count: db.listFavoritePhotos(couple.id).length });
   });

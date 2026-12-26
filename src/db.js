@@ -81,6 +81,7 @@ function addColumn(table, column, def) {
 addColumn('couples', 'due_date', 'TEXT');
 addColumn('couples', 'album_limit', 'INTEGER NOT NULL DEFAULT 35');
 addColumn('couples', 'album_locked', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('couples', 'sel_open', 'INTEGER NOT NULL DEFAULT 0'); // tamamlanan seçimi stüdyo düzenlemeye açtı
 addColumn('couples', 'plan_json', "TEXT NOT NULL DEFAULT '{}'");
 addColumn('couples', 'phone', 'TEXT');
 addColumn('couples', 'wa_optin', 'INTEGER NOT NULL DEFAULT 1');
@@ -691,8 +692,9 @@ module.exports = {
   updateCouple: (id, { name, eventDate, dueDate, albumLimit }) =>
     q('UPDATE couples SET name = ?, event_date = ?, due_date = ?, album_limit = ? WHERE id = ?').run(name, eventDate || null, dueDate || null, albumLimit, id),
   setCoupleDue: (id, dueDate) => q('UPDATE couples SET due_date = ? WHERE id = ?').run(dueDate || null, id),
-  setAlbum: (id, { limit, locked }) => q('UPDATE couples SET album_limit = ?, album_locked = ? WHERE id = ?').run(limit, locked ? 1 : 0, id),
-  setAlbumLocked: (id, locked) => q('UPDATE couples SET album_locked = ? WHERE id = ?').run(locked ? 1 : 0, id),
+  setAlbum: (id, { limit, locked }) => q('UPDATE couples SET album_limit = ?, album_locked = ?, sel_open = 0 WHERE id = ?').run(limit, locked ? 1 : 0, id),
+  setSelOpen: (id, open) => q('UPDATE couples SET sel_open = ? WHERE id = ?').run(open ? 1 : 0, id),
+  setAlbumLocked: (id, locked) => q('UPDATE couples SET album_locked = ?, sel_open = 0 WHERE id = ?').run(locked ? 1 : 0, id),
   setPlan: (id, plan) => q('UPDATE couples SET plan_json = ? WHERE id = ?').run(JSON.stringify(plan), id),
   favoriteCount: (coupleId) => q('SELECT COUNT(*) AS n FROM favorites WHERE couple_id = ?').get(coupleId).n,
   setCouplePassword: (id, hash) => q('UPDATE couples SET password_hash = ? WHERE id = ?').run(hash, id),

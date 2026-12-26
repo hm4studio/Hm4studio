@@ -1073,7 +1073,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=145">
+<link rel="stylesheet" href="/css/style.css?v=146">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1259,7 +1259,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=145"></head>
+  <link rel="stylesheet" href="/css/style.css?v=146"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1412,6 +1412,16 @@ function staffNews(csrf) {
     ${claims.map((x) => h`<li class="claim"><span class="duejobs__dot is-soon" aria-hidden="true"></span><b>${x.member_name}</b><span>${x.couple_name} · ${x.event_type || 'Etkinlik'} · çekimi yaptım</span>
       <form method="post" action="/admin/ekip/${x.member_id}/onay/${x.event_id}" class="inline-form">${csrfField(csrf)}<input type="hidden" name="back" value="/admin"><button class="btn btn--outline btn--sm" type="submit">Onayla</button></form></li>`)}
   </ul></section>`;
+}
+
+// Çift seçimini tamamladıysa kalp, kapak ve silme yanlışlıkla dokunulmasın diye kilitli
+const selSealed = (couple) => Boolean(couple.album_locked && !couple.sel_open);
+function selLockBox(couple, base, csrf) {
+  if (!couple.album_locked) return '';
+  const sealed = selSealed(couple);
+  return h`<form method="post" action="${base}/secim-kilidi" class="slock${sealed ? ' is-on' : ''}">${csrfField(csrf)}<input type="hidden" name="open" value="${sealed ? '1' : '0'}">
+    <div><b>${icon('lock')}${sealed ? 'Seçim kilitli' : 'Düzenleme açık'}</b><small>${sealed ? 'Çift seçimini tamamladı. Kalp ve kapak değişmez.' : 'İşiniz bitince tekrar kilitleyin.'}</small></div>
+    <button type="submit" role="switch" aria-checked="${sealed ? 'true' : 'false'}" aria-label="Seçim kilidi"><i></i></button></form>`;
 }
 
 // Uyarıya rağmen albüme seçilen kareler (bulanık olabilir)
@@ -1617,12 +1627,13 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
           <button class="btn btn--text btn--sm btn--danger-text" type="submit">${icon('trash')}Galeriyi sil</button>
         </form>
       </div>` : ''}
+      ${selLockBox(couple, base, csrf)}
       ${warnBox(couple, base, csrf)}
       ${galleryTabs(base, view, totalCount, favCount, newIds.size)}
       ${view === 'yeni' ? h`<div class="swnew"><span>Çiftin değiştirdiği kareler. Yalnız bunları işlemeniz yeterli.</span><a class="btn btn--outline btn--sm" href="${base}/yeni-kareler.zip">${icon('download')}Sadece yenileri indir</a><a class="btn btn--outline btn--sm" href="${base}/arw?yeni=1">ARW bul (yeniler)</a></div>` : ''}
       ${photos.length ? h`
-      <ul class="tiles" data-gallery>
-        ${photos.map((p) => photoTile(p, { okAction: `${base}/uyari/${p.id}`, swapAction: couple.album_design_state === 'onaylandi' ? '' : `${base}/degisim/${p.id}`, isNew: newIds.has(p.id) ? (() => { const s = swaps.find((x) => x.new_photo_id === p.id); return s ? `${s.reason} · ${s.old_name || 'eski kare'} yerine` : 'Yeni'; })() : null, favEndpoint: `${base}/favori`, canDelete: true, csrf, deleteAction: `${base}/fotograflar/${p.id}/sil`, coverAction: `${base}/kapak/${p.id}`, isCover: p.id === couple.cover_photo_id, albumCover: couple.album_cover_id }))}
+      <ul class="tiles${selSealed(couple) ? '' : ' tiles--edit'}" data-gallery>
+        ${photos.map((p) => photoTile(p, { sealed: selSealed(couple), okAction: `${base}/uyari/${p.id}`, swapAction: couple.album_design_state === 'onaylandi' ? '' : `${base}/degisim/${p.id}`, isNew: newIds.has(p.id) ? (() => { const s = swaps.find((x) => x.new_photo_id === p.id); return s ? `${s.reason} · ${s.old_name || 'eski kare'} yerine` : 'Yeni'; })() : null, favEndpoint: `${base}/favori`, canDelete: true, csrf, deleteAction: `${base}/fotograflar/${p.id}/sil`, coverAction: `${base}/kapak/${p.id}`, isCover: p.id === couple.cover_photo_id, albumCover: couple.album_cover_id }))}
       </ul>` : h`<div class="empty-box">${icon('image')}<p>${view === 'fav' ? 'Bu çift henüz albüm için kare seçmedi.' : 'Henüz fotoğraf yüklenmedi.'}</p></div>`}
     </section>
 
@@ -1632,7 +1643,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
         <p class="muted">Renk ve ışık düzenlemesi yapılmış teslim fotoğrafları. Çift, Fotoğraflar sayfasında bunları ayrı görür ve tek tıkla indirir. Yüklerken yukarıda "Düzenlenmiş / renkli" seçin; orijinal dosyaları sakla işaretli kalsın.</p>
         ${edited.length ? h`<div class="dl-row"><a class="btn btn--outline btn--sm" href="${base}/indir?g=duzenli" download>${icon('download')}Tümünü indir (${edited.length})</a></div>` : ''}
       </div>
-      ${edited.length ? h`<ul class="tiles" data-gallery>${edited.map((p) => photoTile(p, { canDelete: true, csrf, noFav: true, deleteAction: `${base}/fotograflar/${p.id}/sil`, coverAction: `${base}/kapak/${p.id}`, isCover: p.id === couple.cover_photo_id }))}</ul>` : h`<p class="sec-empty">Henüz düzenlenmiş fotoğraf yüklenmedi.</p>`}
+      ${edited.length ? h`<ul class="tiles" data-gallery>${edited.map((p) => photoTile(p, { canDelete: true, csrf, noFav: true, deleteAction: `${base}/fotograflar/${p.id}/sil`, coverAction: selSealed(couple) ? '' : `${base}/kapak/${p.id}`, isCover: p.id === couple.cover_photo_id }))}</ul>` : h`<p class="sec-empty">Henüz düzenlenmiş fotoğraf yüklenmedi.</p>`}
     </section>
 
     </div>
