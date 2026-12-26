@@ -10,6 +10,7 @@
     download: '<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>',
     left: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
     right: '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
+    bookmark: '<path d="M6.5 4.5h11V20L12 15.8 6.5 20z"/>',
     heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>',
   };
   // ── Kaydırınca belirme ve söz bandında derinlik ──
@@ -216,7 +217,7 @@
       <button type="button" class="lb__btn lb__close" aria-label="Kapat">${svg('close')}</button>
       <button type="button" class="lb__btn lb__prev" aria-label="Önceki">${svg('left')}</button>
       <button type="button" class="lb__btn lb__next" aria-label="Sonraki">${svg('right')}</button>
-      <div class="lb__bar"><span class="lb__count"></span><button type="button" class="lb__btn lb__fav lb__note" hidden>${svg('chat')}<span>Not</span></button><a class="lb__btn lb__dl" hidden aria-label="Bu fotoğrafı indir">${svg('download')}</a><button type="button" class="lb__btn lb__fav lb__acov" aria-pressed="false" hidden>${svg('book')}<span>Kapak yap</span></button><button type="button" class="lb__btn lb__fav lb__favh" aria-pressed="false" hidden>${svg('heart')}<span class="lb__fav-text"></span></button></div>`;
+      <div class="lb__bar"><span class="lb__count"></span><button type="button" class="lb__btn lb__fav lb__note" hidden>${svg('chat')}<span>Not</span></button><a class="lb__btn lb__dl" hidden aria-label="Bu fotoğrafı indir">${svg('download')}</a><button type="button" class="lb__btn lb__fav lb__acov" aria-pressed="false" hidden>${svg('book')}<span>Kapak yap</span></button><button type="button" class="lb__btn lb__fav lb__maybe" aria-pressed="false" hidden>${svg('bookmark')}<span>Belki</span></button><button type="button" class="lb__btn lb__fav lb__favh" aria-pressed="false" hidden>${svg('heart')}<span class="lb__fav-text"></span></button></div>`;
     document.body.appendChild(lb);
     imgEl = lb.querySelector('.lb__img');
     countEl = lb.querySelector('.lb__count');
@@ -227,6 +228,7 @@
     imgEl.addEventListener('load', () => imgEl.classList.remove('is-loading'));
     favBtn.addEventListener('click', () => { const t = tileFavFor(items[index]); if (t) t.click(); });
     lb.querySelector('.lb__note').addEventListener('click', () => openNote(items[index]?.closest('[data-tile]')));
+    lb.querySelector('.lb__maybe').addEventListener('click', () => items[index]?.closest('[data-tile]')?.querySelector('[data-belki]')?.click());
     const covBtn = lb.querySelector('.lb__acov');
     covBtn?.addEventListener('click', () => { const t = items[index]?.closest('[data-tile]')?.querySelector('[data-acov]'); if (t) t.click(); });
     document.addEventListener('hm4:fav', () => setTimeout(syncFav, 60));
@@ -325,6 +327,9 @@
       covBtn.querySelector('span').textContent = con ? 'Albüm kapağı' : 'Kapak yap';
     }
     const tile = items[index]?.closest('[data-tile]');
+    const mb = tile?.querySelector('[data-belki]'), mbBtn = lb.querySelector('.lb__maybe');
+    mbBtn.hidden = !mb || tileFav?.getAttribute('aria-pressed') === 'true'; // albümdeki karede Belki gereksiz
+    mbBtn.setAttribute('aria-pressed', mb?.getAttribute('aria-pressed') || 'false');
     const noteBtn = lb.querySelector('.lb__note');
     if (noteBtn) {
       const has = Boolean(tile?.dataset.note || tile?.dataset.noteTag);

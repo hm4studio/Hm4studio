@@ -32,6 +32,15 @@
   if (pill && gallery && 'IntersectionObserver' in window) {
     new IntersectionObserver((entries) => { pill.hidden = !entries[0].isIntersecting; }, { rootMargin: '0px 0px -30% 0px' }).observe(gallery);
   }
+  const onlyMaybeView = new URLSearchParams(location.search).get('g') === 'belki';
+  // Belki sayısı: sekme ve "Seçimi tamamladım" sorusu
+  function maybeCount(n) {
+    document.querySelectorAll('[data-belki-count]').forEach((c) => { c.textContent = n; });
+    document.querySelectorAll('[data-send-form]').forEach((f) => {
+      const base = f.dataset.confirm.split('\n\n').pop();
+      f.dataset.confirm = n ? `Belki listenizde ${n} kare var, bakmak isterseniz Vazgeç'e dokunun.\n\n${base}` : base;
+    });
+  }
   const onlyFavView = new URLSearchParams(location.search).get('g') === 'fav';
 
   function askKeep(src) {
@@ -85,6 +94,11 @@
       if (tile && !data.on) { tile.classList.remove('has-note'); tile.dataset.note = ''; tile.dataset.noteTag = ''; }
       if (countEl) countEl.textContent = data.count;
       updateAlbum(data.count);
+      if (data.maybe !== undefined) {
+        maybeCount(data.maybe);
+        const mb = tile?.querySelector('[data-belki]'); if (mb && data.on) mb.setAttribute('aria-pressed', 'false');
+        if (onlyMaybeView && data.on && !document.querySelector('.lb.is-open')) tile?.remove();
+      }
       // Favoriler görünümündeyken çıkarılan fotoğrafı gizle (lightbox kapalıysa)
       if (onlyFavView && !data.on && !document.querySelector('.lb.is-open')) tile?.remove();
       document.dispatchEvent(new CustomEvent('hm4:fav'));
@@ -113,10 +127,14 @@
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-fav]');
     if (!btn) return;
-    const on = btn.getAttribute('aria-pressed') !== 'true';
+    await pick(btn, btn.getAttribute('aria-pressed') !== 'true');
+  });
+  async function pick(btn, on) {
     const data = await toggleFav(btn, on);
     if (data?.on && btn.dataset.check && window.hm4Kontrol) checkBlur(btn, data.locked);
-  });
+    return data;
+  }
+  window.hm4Panel = { csrf, toast, maybeCount, fav: pick }; // belki.js kullanır
 
   // Albüm kapağı: tek fotoğraf; seçilince diğerlerinden kalkar
   document.addEventListener('click', async (e) => {

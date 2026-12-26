@@ -1705,6 +1705,14 @@ function register(router) {
   // Çiftin Fotoğraflar sayfasındaki tam ekran kapak (aynı fotoğrafa tekrar basınca kaldırılır)
   // Tamamlanan albüm seçiminin kilidi
   const sealed = (k) => Boolean(k.album_locked && !k.sel_open);
+  router.post('/admin/ciftler/:id/belki', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const couple = getCoupleOr404(params.id);
+    db.setBelkiOn(couple.id, form.on === '1');
+    redirect(res, `/admin/ciftler/${couple.id}#foto`);
+  });
+
   router.post('/admin/ciftler/:id/secim-kilidi', async (req, res, { params }) => {
     const form = await formGuard(req, res);
     if (!form) return;

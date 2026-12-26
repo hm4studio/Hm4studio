@@ -183,12 +183,14 @@ function register(router) {
       return { ...x, cover_id: land ? land.id : null, fav_count: own.filter((p) => p.is_fav).length };
     });
     const gal = galleries.find((x) => x.id === Number(query.get('gal'))) || null;
+    const maybe = couple.belki_on && !couple.album_locked ? new Set(db.maybeIds(couple.id)) : null;
+    const maybes = maybe ? all.filter((p) => maybe.has(p.id) && !p.is_fav) : [];
     const g = query.get('g');
     // Düzenlenmiş fotoğraflar varsa sayfa onlarla açılır
-    let view = gal ? 'all' : g === 'fav' ? 'fav' : g === 'secim' ? 'all' : g === 'duzenli' || (!g && edited.length) ? 'edited' : 'all';
+    let view = gal ? 'all' : g === 'fav' ? 'fav' : g === 'belki' && maybe ? 'belki' : g === 'secim' ? 'all' : g === 'duzenli' || (!g && edited.length) ? 'edited' : 'all';
     if (view === 'all' && !gal && galleries.length > 1) view = 'galleries';
     const acov = couple.album_cover_id ? all.find((p) => p.id === couple.album_cover_id) : null;
-    const photos = view === 'edited' ? edited : view === 'fav' ? (acov && !acov.is_fav ? [acov, ...favs] : favs) : view === 'galleries' ? [] : gal ? all.filter((p) => p.gallery_id === gal.id) : all;
+    const photos = view === 'edited' ? edited : view === 'fav' ? (acov && !acov.is_fav ? [acov, ...favs] : favs) : view === 'belki' ? maybes : view === 'galleries' ? [] : gal ? all.filter((p) => p.gallery_id === gal.id) : all;
     // Kapak: sayfa ilk açıldığında (sekme seçilmemişken) tam ekran; mümkünse yatay bir kare
     let cover = null;
     if (!g && !gal) {
@@ -197,7 +199,7 @@ function register(router) {
       cover = chosen || pool.find((p) => p.w && p.h && p.w > p.h * 1.15) || pool[0] || null;
     }
     const events = db.listEvents(couple.id);
-    html(res, views.couplePhotos(getContent(), { couple, photos, totalCount: all.length, editedCount: edited.length, favCount: favs.length, view, cover, events, galleries, gal, csrf: req.session.csrf, flash: takeFlash(req) }));
+    html(res, views.couplePhotos(getContent(), { couple, photos, totalCount: all.length, editedCount: edited.length, favCount: favs.length, view, cover, events, galleries, gal, maybe, maybeCount: maybes.length, csrf: req.session.csrf, flash: takeFlash(req) }));
   });
 
   // Videolar
@@ -308,6 +310,7 @@ function register(router) {
       if (!wasFav) throw new HttpError(409, `Albüm sınırına ulaştınız (${couple.album_limit} kare). Eklemek için önce birini çıkarın.`);
     }
     db.setFavorite(photo.couple_id, photo.id, Boolean(on));
+    if (on) db.setMaybe(couple.id, photo.id, false); // karar verildi: Belki listesinden düşer
     // Uyarıya rağmen seçildiyse fotoğrafçı çift kartında görür
     db.setPhotoWarn(photo.id, on ? flags : '');
     require('../swaps').onFavorite(couple, photo.id, Boolean(on));
@@ -316,7 +319,21 @@ function register(router) {
       db.markNotified(`secimbasladi:${couple.id}`);
       require('../activity').notify('secim', { coupleId: couple.id, title: 'Fotoğraf seçimi başladı', text: `${couple.name} albüm için fotoğraf seçmeye başladı`, url: `/admin/ciftler/${couple.id}#album`, tag: `secim-${couple.id}`, telegram: false });
     }
-    json(res, { ok: true, on: Boolean(on), count: db.listFavoritePhotos(photo.couple_id).length, locked: Boolean(db.getCouple(couple.id).album_locked) });
+    json(res, { ok: true, on: Boolean(on), count: db.listFavoritePhotos(photo.couple_id).length, locked: Boolean(db.getCouple(couple.id).album_locked), maybe: couple.belki_on ? db.maybeIds(couple.id).length : undefined });
+  });
+
+  // Belki listesi: sınıra sayılmaz, stüdyoya bildirilmez
+  router.post('/panel/belki', async (req, res) => {
+    if (req.session?.kind !== 'couple') throw new HttpError(401, 'Oturum gerekli');
+    checkCsrf(req);
+    const { photoId, on } = await readJson(req);
+    const photo = db.getPhoto(toId(photoId));
+    const couple = db.getCouple(req.session.userId);
+    if (!couple?.belki_on || !photo || photo.couple_id !== couple.id || photo.kind === 'duzenli') throw new HttpError(404, 'Bulunamadı');
+    if (couple.album_locked) throw new HttpError(409, 'Albüm seçiminiz tamamlandı. Değişiklik için bize yazın.');
+    if (on && db.listFavoritePhotos(couple.id).some((p) => p.id === photo.id)) throw new HttpError(409, 'Bu kare zaten albümünüzde.');
+    db.setMaybe(couple.id, photo.id, Boolean(on));
+    json(res, { ok: true, on: Boolean(on), count: db.maybeIds(couple.id).length });
   });
 
   // Kare değişimi: fotoğrafçının yenisini istediği kare için benzerlerden seçim
@@ -412,7 +429,7 @@ function register(router) {
     if (db.favoriteCount(couple.id) === 0) {
       setFlash(req, { message: 'Önce albüm için en az bir kare seçin.', type: 'error' });
     } else if (!couple.album_cover_id || !db.getPhoto(couple.album_cover_id)) {
-      setFlash(req, { message: 'Albüm kapağınızı da seçin: kapak olmasını istediğiniz fotoğraftaki kitap simgesine dokunun.', type: 'error' });
+      setFlash(req, { message: couple.belki_on ? 'Albüm kapağınızı da seçin: “Albüm” sekmesinde, kapak olmasını istediğiniz fotoğraftaki kitap simgesine dokunun.' : 'Albüm kapağınızı da seçin: kapak olmasını istediğiniz fotoğraftaki kitap simgesine dokunun.', type: 'error' });
     } else {
       db.setAlbumLocked(couple.id, true);
       events.albumLocked(couple);

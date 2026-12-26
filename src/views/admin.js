@@ -1073,7 +1073,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=147">
+<link rel="stylesheet" href="/css/style.css?v=148">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1259,7 +1259,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=147"></head>
+  <link rel="stylesheet" href="/css/style.css?v=148"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -1422,6 +1422,15 @@ function selLockBox(couple, base, csrf) {
   return h`<form method="post" action="${base}/secim-kilidi" class="slock${sealed ? ' is-on' : ''}">${csrfField(csrf)}<input type="hidden" name="open" value="${sealed ? '1' : '0'}">
     <div><b>${icon('lock')}${sealed ? 'Seçim kilitli' : 'Düzenleme açık'}</b><small>${sealed ? 'Çift seçimini tamamladı. Kalp ve kapak değişmez.' : 'İşiniz bitince tekrar kilitleyin.'}</small></div>
     <button type="submit" role="switch" aria-checked="${sealed ? 'true' : 'false'}" aria-label="Seçim kilidi"><i></i></button></form>`;
+}
+
+// Çiftin panelinde "Belki" listesi: çift bazında açılır (seçim sürerken)
+function belkiBox(couple, base, csrf) {
+  if (couple.album_locked) return '';
+  const on = Boolean(couple.belki_on);
+  return h`<form method="post" action="${base}/belki" class="slock slock--opt${on ? ' is-on' : ''}">${csrfField(csrf)}<input type="hidden" name="on" value="${on ? '0' : '1'}">
+    <div><b>${icon('bookmark')}Belki listesi ${on ? 'açık' : 'kapalı'}</b><small>${on ? 'Çift kararsız kaldığı kareleri ayırıp karşılaştırabiliyor.' : 'Açarsanız çift kararsız kaldığı kareleri ayırıp karşılaştırır.'}</small></div>
+    <button type="submit" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="Belki listesi"><i></i></button></form>`;
 }
 
 // Uyarıya rağmen albüme seçilen kareler (bulanık olabilir)
@@ -1627,7 +1636,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
           <button class="btn btn--text btn--sm btn--danger-text" type="submit">${icon('trash')}Galeriyi sil</button>
         </form>
       </div>` : ''}
-      ${selLockBox(couple, base, csrf)}
+      ${selLockBox(couple, base, csrf)}${belkiBox(couple, base, csrf)}
       ${warnBox(couple, base, csrf)}
       ${galleryTabs(base, view, totalCount, favCount, newIds.size)}
       ${view === 'yeni' ? h`<div class="swnew"><span>Çiftin değiştirdiği kareler. Yalnız bunları işlemeniz yeterli.</span><a class="btn btn--outline btn--sm" href="${base}/yeni-kareler.zip">${icon('download')}Sadece yenileri indir</a><a class="btn btn--outline btn--sm" href="${base}/arw?yeni=1">ARW bul (yeniler)</a></div>` : ''}
@@ -1775,7 +1784,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
     </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1', '/js/isler.js?v=3'] });
+  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=10', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1', '/js/isler.js?v=3'] });
 }
 
 function calendar(c, { couples, monthEvents = [], prebookings = [], monthCounts = {}, ym = today().slice(0, 7), csrf, demoAdmin }) {

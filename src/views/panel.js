@@ -97,7 +97,7 @@ function formatDate(iso) {
 }
 
 // Çift ve admin galerilerinde ortak fotoğraf kutusu
-function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFav, noDownload, noSave = false, coverAction, isCover, albumCover = null, albumCoverEndpoint = '', noteEndpoint = '', swapAction = '', isNew = null, okAction = '', sealed = false }) {
+function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFav, noDownload, noSave = false, coverAction, isCover, albumCover = null, albumCoverEndpoint = '', noteEndpoint = '', swapAction = '', isNew = null, okAction = '', sealed = false, maybe = null }) {
   const fav = Boolean(p.is_fav);
   const hasNote = Boolean(fav && (p.fav_note || p.fav_tag));
   return h`
@@ -116,6 +116,7 @@ function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFa
       ${noFav ? h`<span></span>` : h`<button type="button" class="tile__fav" data-fav="${favEndpoint}" data-photo="${p.id}" aria-pressed="${fav ? 'true' : 'false'}"${favEndpoint === '/panel/favori' && !p.warn_ok ? raw(` data-check="/m/${p.id}/display${mv(p)}"`) : ''} aria-label="${fav ? 'Albümden çıkar' : 'Albüme ekle'}"${locked ? raw(' disabled') : ''}>
         ${icon('heart')}
       </button>`}
+      ${maybe ? h`<button type="button" class="tile__fav tile__maybe" data-belki="${p.id}" aria-pressed="${maybe.has(p.id) ? 'true' : 'false'}" aria-label="${maybe.has(p.id) ? 'Belki listesinden çıkar' : 'Belki listesine ekle'}">${icon('bookmark')}</button>` : ''}
       ${albumCoverEndpoint ? h`<button type="button" class="tile__acov${albumCover === p.id ? ' is-on' : ''}" data-acov="${albumCoverEndpoint}" data-photo="${p.id}" aria-pressed="${albumCover === p.id ? 'true' : 'false'}" aria-label="${albumCover === p.id ? 'Albüm kapağından çıkar' : 'Albüm kapağı yap'}"${locked ? raw(' disabled') : ''}>${icon('book')}<span>Kapak</span></button>` : albumCover === p.id ? h`<span class="tile__acov is-on is-static">${icon('book')}<span>Albüm kapağı</span></span>` : ''}
       ${isCover ? h`<span class="tile__cover">Galeri kapağı</span>` : ''}
       ${coverAction ? h`<form method="post" action="${coverAction}" class="inline-form">
@@ -132,18 +133,23 @@ function photoTile(p, { favEndpoint, canDelete, csrf, deleteAction, locked, noFa
   </li>`;
 }
 
-function galleryTabs(base, view, total, favs, fresh = 0) {
-  const all = view !== 'fav' && view !== 'yeni';
+const SEND_TEXT = "Seçiminiz HM4 Studio'ya gönderilsin mi? Sonrasında değişiklik için bize yazmanız gerekir.";
+const sendText = (n) => (n ? `Belki listenizde ${n} kare var, bakmak isterseniz Vazgeç'e dokunun.\n\n${SEND_TEXT}` : SEND_TEXT);
+const belkiTab = (view, n) => h`<a class="tab${view === 'belki' ? ' is-active' : ''}" href="/panel/fotograflar?g=belki#galeri"${view === 'belki' ? raw(' aria-current="page"') : ''}>${icon('bookmark')}Belki <span class="tab__count" data-belki-count>${n}</span></a>`;
+
+function galleryTabs(base, view, total, favs, fresh = 0, belki = null) {
+  const all = view !== 'fav' && view !== 'yeni' && view !== 'belki';
   return h`
   <div class="tabs" role="tablist" aria-label="Galeri görünümü">
-    <a class="tab${all ? ' is-active' : ''}" href="${base}${base === '/panel/fotograflar' ? '?g=secim' : ''}" ${all ? raw('aria-current="page"') : ''}>Tüm fotoğraflar <span class="tab__count">${total}</span></a>
-    <a class="tab${view === 'fav' ? ' is-active' : ''}" href="${base}?g=fav" ${view === 'fav' ? raw('aria-current="page"') : ''}>${icon('heart')}Albüm seçimi <span class="tab__count" data-fav-count>${favs}</span></a>
+    <a class="tab${all ? ' is-active' : ''}" href="${base}${base === '/panel/fotograflar' ? '?g=secim' : ''}" ${all ? raw('aria-current="page"') : ''}>${belki === null ? 'Tüm fotoğraflar' : 'Tümü'} <span class="tab__count">${total}</span></a>
+    ${belki === null ? '' : belkiTab(view, belki)}
+    <a class="tab${view === 'fav' ? ' is-active' : ''}" href="${base}?g=fav" ${view === 'fav' ? raw('aria-current="page"') : ''}>${icon('heart')}${belki === null ? 'Albüm seçimi' : 'Albüm'} <span class="tab__count" data-fav-count>${favs}</span></a>
     ${fresh ? h`<a class="tab tab--new${view === 'yeni' ? ' is-active' : ''}" href="${base}?g=yeni#foto" ${view === 'yeni' ? raw('aria-current="page"') : ''}>Değişen kareler <span class="tab__count">${fresh}</span></a>` : ''}
   </div>`;
 }
 
 // Albüm seçimi: sayaç, ilerleme ve "Seçimi tamamladım"
-function albumBar(couple, favCount, { admin, csrf, base }) {
+function albumBar(couple, favCount, { admin, csrf, base, maybeCount = 0 }) {
   const cov = couple.album_cover_id || null;
   const limit = couple.album_limit || 35;
   const locked = Boolean(couple.album_locked);
@@ -160,7 +166,7 @@ function albumBar(couple, favCount, { admin, csrf, base }) {
   } else if (admin) {
     action = h`<span class="muted">Çift seçim yapıyor</span>`;
   } else {
-    action = h`<form method="post" action="/panel/album-tamamla" class="inline-form" data-confirm="Seçiminiz HM4 Studio'ya gönderilsin mi? Sonrasında değişiklik için bize yazmanız gerekir.">
+    action = h`<form method="post" action="/panel/album-tamamla" class="inline-form" data-send-form data-confirm="${sendText(maybeCount)}">
       <input type="hidden" name="csrf" value="${csrf}">
       <button class="btn btn--primary btn--sm" type="submit" data-album-lock${favCount ? '' : raw(' disabled')}>Seçimi tamamladım</button>
     </form>`;
@@ -536,7 +542,7 @@ function couplePanel(c, { couple, cover = null, strip = [], card = null, events 
     </section>` : pushbox}
 
     <div class="cout">${logoutForm(csrf, 'Çıkış yap')}</div>`;
-  return coupleShell(c, { couple, page: 'durum', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9', '/js/push.js?v=2', ...(couple.tour_seen_at ? [] : ['/js/tour.js?v=2'])] });
+  return coupleShell(c, { couple, page: 'durum', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=10', '/js/push.js?v=2', ...(couple.tour_seen_at ? [] : ['/js/tour.js?v=2'])] });
 }
 
 // Fotoğraflar: galeri, albüm seçimi, indirme
@@ -548,7 +554,7 @@ function purgeNote(couple, kind) {
   return h`<p class="dl-note">${icon('clock')}<span>İndirdiğiniz için teşekkürler. Orijinal boyuttaki dosyalar <strong>${r.dueText}</strong> tarihinde sunucudan silinecek; küçük halleri panelde kalır. İndirmenin tamamlandığından emin olun.</span></p>`;
 }
 
-function couplePhotos(c, { couple, photos, totalCount, editedCount = 0, favCount, view, cover = null, events = [], galleries = [], gal = null, csrf, flash: f }) {
+function couplePhotos(c, { couple, photos, totalCount, editedCount = 0, favCount, view, cover = null, events = [], galleries = [], gal = null, maybe = null, maybeCount = 0, csrf, flash: f }) {
   const multi = galleries.length > 1;
   const isEdited = view === 'edited';
   const nodl = !require('../access').canDownload(couple);
@@ -581,30 +587,31 @@ function couplePhotos(c, { couple, photos, totalCount, editedCount = 0, favCount
       </ul>
     </section>` : h`
     ${coverBlock}
-    <section class="panel-section cpage cpage--gal" id="fotograflar" aria-labelledby="gallery-title">
+    <section class="panel-section cpage cpage--gal" id="fotograflar" aria-labelledby="gallery-title"${maybe ? raw(` data-belki-root="${view}"`) : ''}>
       <div class="panel-section__head" id="galeri">
         ${gal && multi ? h`<a class="galback" href="/panel/fotograflar?g=secim#galeri">${icon('left')}Galeriler</a>` : ''}
         <h${cover ? '2' : '1'} class="panel-section__title" id="gallery-title">${gal && multi ? gal.name : view === 'galleries' ? 'Galerileriniz' : editedCount ? 'Seçim fotoğrafları' : 'Fotoğraflarınız'}</h${cover ? '2' : '1'}>
-        ${totalCount ? h`<p class="muted">${couple.album_locked ? 'Seçtiğiniz kareleri “Albüm seçimi” sekmesinde görebilirsiniz.' : `Albümünüz için ${couple.album_limit || 35} kare seçin: beğendiğiniz fotoğrafın üzerindeki kalbe dokunun.${multi ? ' Tüm galerilerden seçtikleriniz tek albüm listesinde toplanır.' : ''}`}</p>` : ''}
+        ${totalCount ? h`<p class="muted">${view === 'belki' ? 'Karşılaştırmak için iki kareye dokunun. Buradaki kareler albüm sayısına eklenmez.' : couple.album_locked ? 'Seçtiğiniz kareleri “Albüm seçimi” sekmesinde görebilirsiniz.' : `Albümünüz için ${couple.album_limit || 35} kare seçin: beğendiğiniz fotoğrafın üzerindeki kalbe dokunun.${multi ? ' Tüm galerilerden seçtikleriniz tek albüm listesinde toplanır.' : ''}`}</p>` : ''}
       </div>
       ${sets}
       ${totalCount ? (multi ? h`<div class="tabs" role="tablist" aria-label="Galeri görünümü">
-        <a class="tab${view !== 'fav' ? ' is-active' : ''}" href="/panel/fotograflar?g=secim#galeri"${view !== 'fav' ? raw(' aria-current="page"') : ''}>Galeriler <span class="tab__count">${galleries.length}</span></a>
-        <a class="tab${view === 'fav' ? ' is-active' : ''}" href="/panel/fotograflar?g=fav#galeri"${view === 'fav' ? raw(' aria-current="page"') : ''}>${icon('heart')}Albüm seçimi <span class="tab__count" data-fav-count>${favCount}</span></a>
-      </div>` : galleryTabs('/panel/fotograflar', view, totalCount, favCount)) : ''}
+        <a class="tab${view !== 'fav' && view !== 'belki' ? ' is-active' : ''}" href="/panel/fotograflar?g=secim#galeri"${view !== 'fav' && view !== 'belki' ? raw(' aria-current="page"') : ''}>Galeriler <span class="tab__count">${galleries.length}</span></a>
+        ${maybe ? belkiTab(view, maybeCount) : ''}
+        <a class="tab${view === 'fav' ? ' is-active' : ''}" href="/panel/fotograflar?g=fav#galeri"${view === 'fav' ? raw(' aria-current="page"') : ''}>${icon('heart')}${maybe ? 'Albüm' : 'Albüm seçimi'} <span class="tab__count" data-fav-count>${favCount}</span></a>
+      </div>` : galleryTabs('/panel/fotograflar', view, totalCount, favCount, 0, maybe ? maybeCount : null)) : ''}
       ${view === 'galleries' ? h`<ul class="galcards">${galleries.map((g) => h`
         <li><a class="galcard" href="/panel/fotograflar?gal=${g.id}#galeri">
           <span class="galcard__img">${g.first_photo_id ? h`<img src="/m/${g.cover_id || g.first_photo_id}/thumb?v=${revOf(g.cover_id || g.first_photo_id)}" alt="" loading="lazy" decoding="async">` : ''}</span>
           <span class="galcard__name">${g.name}</span>
           <span class="galcard__n">${g.photo_count} fotoğraf${g.fav_count ? ` · ${g.fav_count} seçili` : ''}</span>
         </a></li>`)}</ul>` : photos.length ? h`
-      <ul class="tiles tiles--wall" data-gallery data-wall>
-        ${photos.map((p) => photoTile(p, { favEndpoint: '/panel/favori', csrf, locked: Boolean(couple.album_locked), noDownload: true, noSave: nodl, albumCover: couple.album_cover_id, albumCoverEndpoint: '/panel/kapak', noteEndpoint: couple.album_design_state === 'onaylandi' ? '' : '/panel/not' }))}
-      </ul>` : h`<div class="empty-box">${icon('image')}<p>${view === 'fav'
+      <ul class="tiles tiles--wall${maybe && view !== 'fav' ? ' tiles--sade' : ''}" data-gallery data-wall>
+        ${photos.map((p) => photoTile(p, { maybe, favEndpoint: '/panel/favori', csrf, locked: Boolean(couple.album_locked), noDownload: true, noSave: nodl, albumCover: couple.album_cover_id, albumCoverEndpoint: '/panel/kapak', noteEndpoint: couple.album_design_state === 'onaylandi' ? '' : '/panel/not' }))}
+      </ul>` : h`<div class="empty-box">${icon('image')}<p>${view === 'belki' ? 'Belki listeniz boş. Karar veremediğiniz karelerde yer imine dokunun, burada toplansın.' : view === 'fav'
           ? 'Henüz albüm için kare seçmediniz. “Tüm fotoğraflar” sekmesinden kalbe dokunarak ekleyebilirsiniz.'
           : couple.archived_at ? 'Fotoğraflarınız teslim edildi ve sunucumuzdan kaldırıldı. Yeniden ihtiyacınız olursa bize yazın.' : 'Fotoğraflarınız hazırlandığında burada görünecek.'}</p></div>`}
       ${totalCount ? h`<div class="gal-foot">
-        ${albumBar(couple, favCount, { admin: false, csrf })}
+        ${albumBar(couple, favCount, { admin: false, csrf, maybeCount })}
         ${nodl ? '' : h`<div class="dl-row">
           ${gal && multi ? h`<a class="btn btn--text btn--sm" href="/panel/indir?gal=${gal.id}" download>${icon('download')}Bu galeriyi indir (${gal.photo_count})</a>` : ''}
           <a class="btn btn--text btn--sm" href="/panel/indir" download>${icon('download')}Tümünü indir (${totalCount})</a>
@@ -614,13 +621,13 @@ function couplePhotos(c, { couple, photos, totalCount, editedCount = 0, favCount
       </div>` : ''}
       ${totalCount && !couple.album_locked ? h`<div class="selpill" data-selpill hidden>
         <a class="selpill__count" href="/panel/fotograflar?g=fav"><span class="selpill__icon">${icon('heart')}</span><strong data-album-count>${favCount}</strong>&nbsp;/ ${couple.album_limit || 35} seçildi</a>
-        <form method="post" action="/panel/album-tamamla" class="inline-form" data-selpill-done data-confirm="Seçiminiz HM4 Studio'ya gönderilsin mi? Sonrasında değişiklik için bize yazmanız gerekir."${favCount >= (couple.album_limit || 35) ? '' : raw(' hidden')}>
+        <form method="post" action="/panel/album-tamamla" class="inline-form" data-selpill-done data-send-form data-confirm="${sendText(maybeCount)}"${favCount >= (couple.album_limit || 35) ? '' : raw(' hidden')}>
           <input type="hidden" name="csrf" value="${csrf}">
           <button class="selpill__done" type="submit">Tamamla</button>
         </form>
       </div>` : ''}
     </section>`;
-  return coupleShell(c, { couple, page: 'foto', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9'] });
+  return coupleShell(c, { couple, page: 'foto', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=10', ...(maybe ? ['/js/belki.js?v=1'] : [])] });
 }
 
 // Video: klip, film, reels — izle ve indir
@@ -684,7 +691,7 @@ function coupleAlbum(c, { couple, pages, csrf, flash: f }) {
         <p class="muted" data-alb-hint>Onaylamak için tüm sayfaları “Beğendim” olarak işaretleyin; değişiklik istediğiniz sayfa varsa hepsini inceledikten sonra “Değişiklikleri gönder”e basın.</p>
       </div>` : ''}
     </section>`;
-  return coupleShell(c, { couple, page: 'album', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9', '/js/album.js?v=1'] });
+  return coupleShell(c, { couple, page: 'album', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=10', '/js/album.js?v=1'] });
 }
 
 function coupleVideos(c, { couple, videos, csrf, flash: f }) {
@@ -717,7 +724,7 @@ function coupleVideos(c, { couple, videos, csrf, flash: f }) {
 
 // Plan: çekim günü planı
 function couplePlan(c, { couple, csrf, flash: f }) {
-  return coupleShell(c, { couple, page: 'plan', csrf, flash: f, body: planSection(couple, csrf), scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9'] });
+  return coupleShell(c, { couple, page: 'plan', csrf, flash: f, body: planSection(couple, csrf), scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=10'] });
 }
 
 module.exports = { coupleAlbum, coupleShell, couplePhotos, coupleVideos, couplePlan, coupleLogin, adminLogin, couplePanel, photoTile, galleryTabs, logoutForm, formatDate, albumBar, planView };

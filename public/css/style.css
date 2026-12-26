@@ -4794,3 +4794,38 @@ span.stf-check{cursor:default}
   .tiles--edit .tile__bar{flex-wrap:wrap;justify-content:center}
   .tiles--edit .tile__fav{margin-right:0}
 }
+
+/* Çiftin "Belki" listesi ve karşılaştırma */
+.tiles--sade .tile__acov:not(.is-on){display:none}
+.tiles--wall .tile__bar .tile__maybe{order:-1;margin:0 4px 0 auto}
+.tiles--wall .tile__bar:has(.tile__maybe) .tile__fav:not(.tile__maybe){margin-left:0}
+.tiles--wall .tile__bar:has(.tile__maybe) .tile__fav:not(.tile__maybe)[aria-pressed="true"]{margin-left:auto}
+.tiles--wall .tile__maybe[aria-pressed="true"]{background:var(--gold,#b49a66);color:#fff}
+.tile.is-fav .tile__maybe{display:none}
+[data-belki-root] .tabs{gap:18px;flex-wrap:nowrap}[data-belki-root] .tab{gap:6px;white-space:nowrap}
+.lb__maybe[aria-pressed="true"]{background:var(--gold,#b49a66);color:#fff}.lb__maybe[aria-pressed="true"] .icon{fill:currentColor}
+.tile.is-pick .tile__img{outline:3px solid var(--gold,#b49a66);outline-offset:-3px}
+.tile__num{position:absolute;top:8px;right:8px;z-index:3;width:28px;height:28px;border-radius:50%;background:var(--gold,#b49a66);color:#fff;font-size:.9rem;font-weight:600;line-height:28px;text-align:center;pointer-events:none}
+.btip{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--gold-bg,#f4efe4);border-radius:14px;padding:12px 14px;margin:0 0 14px;text-align:left}
+.btip p{margin:0;font-size:.9rem;line-height:1.55;color:var(--navy,#1f2a3c)}.btip .btn{flex:none}
+.cbar{position:fixed;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:46;max-width:440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;color:var(--navy,#1f2a3c);border-radius:16px;box-shadow:0 8px 30px rgba(20,24,34,.24);padding:10px 10px 10px 16px;font-size:.92rem}
+.cbar[hidden]{display:none}
+@media (max-width:699px){body:has(.tabbar) .cbar{bottom:calc(88px + env(safe-area-inset-bottom,0px))}}
+body.has-cbar .selpill,body.has-cbar .aibot{display:none}
+.cmp{position:fixed;inset:0;z-index:9000;background:#12151c;color:#fff;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 10px calc(16px + env(safe-area-inset-bottom))}
+html.cmp-open{overflow:hidden}
+.cmp__head{display:flex;justify-content:space-between;align-items:center;padding:0 4px 10px}
+.cmp__head h2{margin:0;color:#fff;font-family:'Cormorant Garamond',Georgia,serif;font-weight:400;font-size:1.7rem}
+.cmp__x{width:44px;height:44px;border:0;background:none;color:#fff;font-size:1.9rem;font-weight:300;line-height:1;cursor:pointer}
+.cmp__grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%;max-width:1200px;margin:0 auto}
+.cmp__col{min-width:0;min-height:0;display:flex;flex-direction:column}
+.cmp__stage{flex:1;min-height:0;overflow:hidden;border-radius:8px;touch-action:none;cursor:zoom-in}
+.cmp__stage img{width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}
+.cmp__yes,.cmp__no{min-height:48px;margin-top:8px;border-radius:12px;font:inherit;font-size:.95rem;cursor:pointer;color:#fff}
+.cmp__yes{border:0;background:#8f7440;font-weight:600}.cmp__no{border:1px solid rgba(255,255,255,.32);background:none}
+.cmp__col button[disabled]{opacity:.55;cursor:default}.cmp__col.is-in .cmp__yes{opacity:1;background:#2f7d55}.cmp__col.is-out .cmp__stage{opacity:.35}
+.cmp__col.is-in .cmp__no,.cmp__col.is-out .cmp__yes{visibility:hidden}
+.cmp__hint{text-align:center;margin:12px 0 0;font-size:.84rem;color:rgba(255,255,255,.72)}
+.slock--opt.is-on{border-color:#e8e2d8;background:#fff}
+/* Telefonda büyük görünüm: Belki düğmesi varken üç düğme de sığsın */
+@media (max-width:599px){.lb__bar:has(.lb__maybe:not([hidden])) .lb__acov span{display:none}.lb__bar:has(.lb__maybe:not([hidden])){gap:8px;padding-left:10px;padding-right:10px}.lb__bar:has(.lb__maybe:not([hidden])) .lb__fav{padding-left:13px;padding-right:13px}}

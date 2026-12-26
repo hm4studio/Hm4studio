@@ -82,6 +82,14 @@ addColumn('couples', 'due_date', 'TEXT');
 addColumn('couples', 'album_limit', 'INTEGER NOT NULL DEFAULT 35');
 addColumn('couples', 'album_locked', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('couples', 'sel_open', 'INTEGER NOT NULL DEFAULT 0'); // tamamlanan seçimi stüdyo düzenlemeye açtı
+// "Belki" listesi: çiftin karar veremediği kareler (sınıra sayılmaz). Stüdyo çift bazında açar.
+addColumn('couples', 'belki_on', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`CREATE TABLE IF NOT EXISTS maybes (
+  couple_id INTEGER NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+  photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (couple_id, photo_id)
+)`);
 addColumn('couples', 'plan_json', "TEXT NOT NULL DEFAULT '{}'");
 addColumn('couples', 'phone', 'TEXT');
 addColumn('couples', 'wa_optin', 'INTEGER NOT NULL DEFAULT 1');
@@ -693,6 +701,11 @@ module.exports = {
     q('UPDATE couples SET name = ?, event_date = ?, due_date = ?, album_limit = ? WHERE id = ?').run(name, eventDate || null, dueDate || null, albumLimit, id),
   setCoupleDue: (id, dueDate) => q('UPDATE couples SET due_date = ? WHERE id = ?').run(dueDate || null, id),
   setAlbum: (id, { limit, locked }) => q('UPDATE couples SET album_limit = ?, album_locked = ?, sel_open = 0 WHERE id = ?').run(limit, locked ? 1 : 0, id),
+  setBelkiOn: (id, on) => q('UPDATE couples SET belki_on = ? WHERE id = ?').run(on ? 1 : 0, id),
+  maybeIds: (coupleId) => q('SELECT photo_id FROM maybes WHERE couple_id = ?').all(coupleId).map((r) => r.photo_id),
+  setMaybe: (coupleId, photoId, on) => on
+    ? q('INSERT OR IGNORE INTO maybes(couple_id, photo_id) VALUES(?, ?)').run(coupleId, photoId)
+    : q('DELETE FROM maybes WHERE couple_id = ? AND photo_id = ?').run(coupleId, photoId),
   setSelOpen: (id, open) => q('UPDATE couples SET sel_open = ? WHERE id = ?').run(open ? 1 : 0, id),
   setAlbumLocked: (id, locked) => q('UPDATE couples SET album_locked = ?, sel_open = 0 WHERE id = ?').run(locked ? 1 : 0, id),
   setPlan: (id, plan) => q('UPDATE couples SET plan_json = ? WHERE id = ?').run(JSON.stringify(plan), id),
