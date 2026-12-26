@@ -57,47 +57,65 @@
       });
     });
   }
-  document.addEventListener('click', async (e) => {
-    const btn = e.target.closest('[data-fav]');
-    if (!btn || btn.classList.contains('is-busy')) return;
-    const on = btn.getAttribute('aria-pressed') !== 'true';
-    const tile = btn.closest('[data-tile]');
+  async function postFav(btn, body) {
+    const res = await fetch(btn.dataset.fav, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify({ photoId: Number(btn.dataset.photo), ...body }),
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || 'İşlem başarısız');
+    return data;
+  }
+  function paintFav(btn, on) {
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', on ? 'Albümden çıkar' : 'Albüme ekle');
+    btn.closest('[data-tile]')?.classList.toggle('is-fav', on);
+    document.dispatchEvent(new CustomEvent('hm4:fav'));
+  }
+  async function toggleFav(btn, on) {
+    if (btn.classList.contains('is-busy')) return null;
     btn.classList.add('is-busy');
-    // Bulanık görünen karede nazik uyarı (engellemez)
-    let warn = [];
-    if (on && btn.dataset.check && window.hm4Kontrol) {
-      const found = await Promise.race([
-        window.hm4Kontrol.check(btn.dataset.check).catch(() => []),
-        new Promise((ok) => setTimeout(() => ok([]), 8000)),
-      ]);
-      if (found.length) {
-        if (!(await askKeep(btn.dataset.check))) { btn.classList.remove('is-busy'); return; }
-        warn = found;
-      }
-    }
+    paintFav(btn, on); // kalp hemen dolar; sunucu kabul etmezse geri alınır
     try {
-      const res = await fetch(btn.dataset.fav, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify({ photoId: Number(btn.dataset.photo), on, warn }),
-        credentials: 'same-origin',
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) throw new Error(data.error || 'İşlem başarısız');
-      btn.setAttribute('aria-pressed', String(data.on));
-      btn.setAttribute('aria-label', data.on ? 'Albümden çıkar' : 'Albüme ekle');
-      tile?.classList.toggle('is-fav', data.on);
+      const data = await postFav(btn, { on });
+      paintFav(btn, data.on);
+      const tile = btn.closest('[data-tile]');
       if (tile && !data.on) { tile.classList.remove('has-note'); tile.dataset.note = ''; tile.dataset.noteTag = ''; }
       if (countEl) countEl.textContent = data.count;
       updateAlbum(data.count);
       // Favoriler görünümündeyken çıkarılan fotoğrafı gizle (lightbox kapalıysa)
       if (onlyFavView && !data.on && !document.querySelector('.lb.is-open')) tile?.remove();
       document.dispatchEvent(new CustomEvent('hm4:fav'));
+      return data;
     } catch (err) {
+      paintFav(btn, !on);
       toast(err.message);
+      return null;
     } finally {
       btn.classList.remove('is-busy');
     }
+  }
+  // Bulanık görünen karede nazik uyarı (engellemez). Arka planda bakılır; sorular sırayla gelir.
+  let askQueue = Promise.resolve();
+  function checkBlur(btn, locked) {
+    const src = btn.dataset.check;
+    const found = window.hm4Kontrol.check(src).catch(() => []);
+    askQueue = askQueue.then(async () => {
+      const warn = await found;
+      if (!warn.length || btn.getAttribute('aria-pressed') !== 'true') return;
+      // Seçim kilitliyse sormadan yalnızca fotoğrafçıya işaretlenir
+      if (locked || await askKeep(src)) await postFav(btn, { warnOnly: true, warn });
+      else await toggleFav(btn, false);
+    }).catch(() => {});
+  }
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-fav]');
+    if (!btn) return;
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    const data = await toggleFav(btn, on);
+    if (data?.on && btn.dataset.check && window.hm4Kontrol) checkBlur(btn, data.locked);
   });
 
   // Albüm kapağı: tek fotoğraf; seçilince diğerlerinden kalkar

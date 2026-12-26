@@ -1775,7 +1775,7 @@ function coupleDetail(c, { couple, galleries = [], gal = null, swaps = [], newId
     </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=8', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1', '/js/isler.js?v=3'] });
+  return panelLayout(c, { title: couple.name, csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body: h`${body}${swapDialog(csrf)}`, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9', '/js/admin.js?v=9', '/js/video-upload.js?v=1', '/js/cdtabs.js?v=1', '/js/degisim.js?v=1', '/js/isler.js?v=3'] });
 }
 
 function calendar(c, { couples, monthEvents = [], prebookings = [], monthCounts = {}, ym = today().slice(0, 7), csrf, demoAdmin }) {

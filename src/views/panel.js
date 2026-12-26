@@ -536,7 +536,7 @@ function couplePanel(c, { couple, cover = null, strip = [], card = null, events 
     </section>` : pushbox}
 
     <div class="cout">${logoutForm(csrf, 'Çıkış yap')}</div>`;
-  return coupleShell(c, { couple, page: 'durum', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=8', '/js/push.js?v=2', ...(couple.tour_seen_at ? [] : ['/js/tour.js?v=2'])] });
+  return coupleShell(c, { couple, page: 'durum', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9', '/js/push.js?v=2', ...(couple.tour_seen_at ? [] : ['/js/tour.js?v=2'])] });
 }
 
 // Fotoğraflar: galeri, albüm seçimi, indirme
@@ -620,7 +620,7 @@ function couplePhotos(c, { couple, photos, totalCount, editedCount = 0, favCount
         </form>
       </div>` : ''}
     </section>`;
-  return coupleShell(c, { couple, page: 'foto', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=8'] });
+  return coupleShell(c, { couple, page: 'foto', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9'] });
 }
 
 // Video: klip, film, reels — izle ve indir
@@ -684,7 +684,7 @@ function coupleAlbum(c, { couple, pages, csrf, flash: f }) {
         <p class="muted" data-alb-hint>Onaylamak için tüm sayfaları “Beğendim” olarak işaretleyin; değişiklik istediğiniz sayfa varsa hepsini inceledikten sonra “Değişiklikleri gönder”e basın.</p>
       </div>` : ''}
     </section>`;
-  return coupleShell(c, { couple, page: 'album', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=8', '/js/album.js?v=1'] });
+  return coupleShell(c, { couple, page: 'album', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9', '/js/album.js?v=1'] });
 }
 
 function coupleVideos(c, { couple, videos, csrf, flash: f }) {
@@ -717,7 +717,7 @@ function coupleVideos(c, { couple, videos, csrf, flash: f }) {
 
 // Plan: çekim günü planı
 function couplePlan(c, { couple, csrf, flash: f }) {
-  return coupleShell(c, { couple, page: 'plan', csrf, flash: f, body: planSection(couple, csrf), scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=8'] });
+  return coupleShell(c, { couple, page: 'plan', csrf, flash: f, body: planSection(couple, csrf), scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=9'] });
 }
 
 module.exports = { coupleAlbum, coupleShell, couplePhotos, coupleVideos, couplePlan, coupleLogin, adminLogin, couplePanel, photoTile, galleryTabs, logoutForm, formatDate, albumBar, planView };

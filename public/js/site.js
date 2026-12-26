@@ -402,6 +402,31 @@
     } catch (e) { err.textContent = e.message; err.hidden = false; } finally { btn.disabled = false; }
   }
 
+  // Büyük hali inene kadar ızgaradaki küçük hali aynı boyda gösterilir
+  function showImage(a) {
+    const full = a.getAttribute('href');
+    const small = a.querySelector('img');
+    const thumb = small?.getAttribute('src') || small?.dataset.src;
+    const loader = new Image();
+    loader.src = full;
+    imgEl.style.width = imgEl.style.height = '';
+    if (!thumb || loader.complete) { imgEl.onload = null; imgEl.src = full; return; }
+    imgEl.onload = () => {
+      const w = imgEl.naturalWidth, h = imgEl.naturalHeight;
+      if (!w || imgEl.getAttribute('src') !== thumb) return;
+      const k = Math.min(window.innerWidth / w, window.innerHeight / h);
+      imgEl.style.width = `${Math.round(w * k)}px`;
+      imgEl.style.height = `${Math.round(h * k)}px`;
+    };
+    imgEl.src = thumb;
+    loader.onload = () => {
+      if (items[index] !== a || !imgEl.getAttribute('src')) return;
+      imgEl.onload = null;
+      imgEl.style.width = imgEl.style.height = '';
+      imgEl.src = full;
+    };
+  }
+
   function show(i, from = 0) {
     if (!items.length) return;
     index = (i + items.length) % items.length;
@@ -411,7 +436,7 @@
     imgEl.style.opacity = '';
     // Yeni fotoğraf kaydırma yönünden gelir
     imgEl.style.transform = from ? `translate(${from * window.innerWidth * 0.3}px, 0)` : '';
-    imgEl.src = a.getAttribute('href');
+    showImage(a);
     imgEl.alt = a.dataset.caption || a.querySelector('img')?.alt || '';
     if (from) requestAnimationFrame(() => anim());
     countEl.textContent = `${index + 1} / ${items.length}`;

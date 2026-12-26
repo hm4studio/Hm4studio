@@ -291,19 +291,25 @@ function register(router) {
   router.post('/panel/favori', async (req, res) => {
     if (req.session?.kind !== 'couple') throw new HttpError(401, 'Oturum gerekli');
     checkCsrf(req);
-    const { photoId, on, warn } = await readJson(req);
+    const { photoId, on, warn, warnOnly } = await readJson(req);
     const photo = db.getPhoto(toId(photoId));
     if (!photo || photo.couple_id !== req.session.userId || photo.kind === 'duzenli') throw new HttpError(404, 'Bulunamadı');
     const couple = db.getCouple(photo.couple_id);
+    const flags = [].concat(warn || []).filter((w) => w === 'bulanik').join(',');
+    const wasFav = db.listFavoritePhotos(couple.id).some((p) => p.id === photo.id);
+    // Bulanık kontrolü kalpten sonra arka planda biter: yalnızca uyarı işareti eklenir
+    if (warnOnly) {
+      if (wasFav) db.setPhotoWarn(photo.id, flags);
+      return json(res, { ok: true });
+    }
     if (couple.album_locked) throw new HttpError(409, 'Albüm seçiminiz tamamlandı. Değişiklik için bize yazın.');
     if (on && db.swapByOld(couple.id, photo.id)) throw new HttpError(409, 'Bu kare için fotoğrafçınız yeni seçim istedi; benzer karelerden birini seçin.');
     if (on && db.favoriteCount(couple.id) >= couple.album_limit) {
-      const already = db.listFavoritePhotos(couple.id).some((p) => p.id === photo.id);
-      if (!already) throw new HttpError(409, `Albüm sınırına ulaştınız (${couple.album_limit} kare). Eklemek için önce birini çıkarın.`);
+      if (!wasFav) throw new HttpError(409, `Albüm sınırına ulaştınız (${couple.album_limit} kare). Eklemek için önce birini çıkarın.`);
     }
     db.setFavorite(photo.couple_id, photo.id, Boolean(on));
     // Uyarıya rağmen seçildiyse fotoğrafçı çift kartında görür
-    db.setPhotoWarn(photo.id, on ? [].concat(warn || []).filter((w) => w === 'bulanik').join(',') : '');
+    db.setPhotoWarn(photo.id, on ? flags : '');
     require('../swaps').onFavorite(couple, photo.id, Boolean(on));
     // İlk kare: "seçmeye başladı" (çift başına bir kez)
     if (on && !db.wasNotified(`secimbasladi:${couple.id}`)) {
