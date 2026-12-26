@@ -14,13 +14,13 @@ function locked(c) {
 }
 // Seçmesi beklenen ama seçmemiş çift (fotoğraf seçimi bitti ya da tasarım başladı)
 function missing(c, order = db.getOrder(c.id)) {
-  if (c.album_choice || c.delivered_at || c.archived_at || c.delivery_only) return false;
+  if (c.album_choice || c.delivered_at || c.archived_at) return false;
   if (!c.album_locked && !c.album_design_state) return false;
   if (orderClosed(order)) return false;
   return hasCatalog();
 }
 // Çiftin ana sayfasında istenir mi: tasarım başlamadıysa kendiliğinden, başladıysa stüdyo bildirim gönderince
-const wanted = (c) => missing(c) && (!c.album_design_state || Boolean(c.model_ask_at));
+const wanted = (c) => missing(c) && ((!c.album_design_state && !c.delivery_only) || Boolean(c.model_ask_at));
 
 // Listelerde ve çift kartında: model seçmeyenler
 function rows(couples) {
