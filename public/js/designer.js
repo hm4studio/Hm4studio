@@ -395,35 +395,53 @@
   }
 
   // ── Otomatik diz ──
-  function planSizes(N, leaves, mode) {
-    if (mode !== 'mix') { const out = []; for (let i = 0; i < N; i += mode) out.push(Math.min(mode, N - i)); return out; }
-    if (N >= 3 * leaves && N <= 4 * leaves) {
-      const fours = N - 3 * leaves;
-      return Array.from({ length: leaves }, (_, i) => (Math.floor((i + 1) * fours / leaves) > Math.floor(i * fours / leaves) ? 4 : 3));
-    }
-    const b = Math.floor(N / leaves), extra = N % leaves;
-    return Array.from({ length: leaves }, (_, i) => b + (i < extra ? 1 : 0)).filter((x) => x > 0);
-  }
-  async function autoBuild() {
+  // Pencere: kaç kare, kaç yaprak, sayfa başına kaç fotoğraf düşecek
+  function autoBuild() {
     if (!S.photos.length) { status('Önce fotoğraf ekleyin.'); return; }
-    const placed = S.pages.flat();
-    if (placed.length && !window.confirm('Yerleşim silinip fotoğraflar yeniden dizilsin mi?')) return;
-    if (byId('sortMode').value === 'color') { status('Tonlar inceleniyor…'); await Promise.all(S.photos.map(ensureColor)); }
-    // Kenardakiler arasında çiftin sonradan seçtiği kareler de olabilir: sorulmadan dışarıda bırakılmaz
-    const withOut = placed.length && S.out.length ? window.confirm(`“Kenarda” ${S.out.length} fotoğraf var (sonradan seçilenler de burada bekler). Onlar da dizilsin mi?\n\nTamam: hepsi dizilir · İptal: kenarda kalırlar`) : false;
-    const outSet = new Set(placed.length && !withOut ? S.out : []);
+    const dlg = $('[data-diz]'), q = (n) => dlg.querySelector(`[data-diz-${n}]`);
+    const placed = S.pages.flat().length, outN = placed ? S.out.length : 0, was = cfg().leaves;
+    const per = byId('perPage').value === 'mix' ? 0 : parseInt(byId('perPage').value, 10);
+    const out = q('out'); out.checked = true; q('outrow').hidden = !outN; q('outn').textContent = outN;
+    const count = () => S.photos.length - (outN && !out.checked ? outN : 0);
+    let L = window.hm4Diz.oner(count(), was, per);
+    const rng = (k) => (Math.floor(k) === Math.ceil(k) ? String(k) : `${Math.floor(k)}–${Math.ceil(k)}`);
+    const paint = () => {
+      const n = count(), min = Math.ceil(n / 8); L = Math.max(min, Math.min(n, L));
+      q('n').textContent = n; q('l').textContent = L; q('leaf').textContent = rng(n / L); q('page').textContent = rng(n / L / 2).replace(/^0–/, '0–');
+      q('less').disabled = L <= min; q('more').disabled = L >= n;
+      const k = n / L;
+      q('note').textContent = L !== was ? `Ayarlarda ${was} yaprak yazıyor; o zaman yaprak başına ${rng(n / Math.min(was, n))} kare düşer. Yaprak sayısı ${L} olarak değişecek.` : k > 5 ? 'Kareler küçük kalır; yaprak eklerseniz ferahlar.' : k < 2 ? 'Çok ferah: çoğu yaprakta tek kare olur.' : 'Bu sayı fotoğraflarınıza uygun.';
+    };
+    q('less').onclick = () => { L--; paint(); }; q('more').onclick = () => { L++; paint(); };
+    out.onchange = () => { L = window.hm4Diz.oner(count(), was, per); paint(); };
+    q('warn').hidden = !placed; q('close').onclick = () => dlg.close();
+    q('go').onclick = () => { dlg.close(); runBuild(L, outN && !out.checked ? new Set(S.out) : new Set()); };
+    paint(); dlg.showModal();
+  }
+  async function runBuild(leaves, outSet) {
     const keep = S.photos.filter((p) => !outSet.has(p.id));
-    if (keep.length > 8 * cfg().leaves) byId('leaves').value = Math.ceil(keep.length / 8);
-    const c = cfg(), per = byId('perPage').value;
-    const sorted = sortPhotos(keep);
-    const sizes = planSizes(sorted.length, c.leaves, per === 'mix' ? 'mix' : parseInt(per, 10));
-    S.pages = []; let i = 0;
-    sizes.forEach((s) => { S.pages.push(sorted.slice(i, i + s).map((p) => p.id)); i += s; });
-    S.out = S.photos.filter((p) => outSet.has(p.id)).map((p) => p.id);
-    S.tpl = {}; S.adj = {}; S.gap = {}; S.lock = {}; S.sheet = 0; S.sel = null; S.edit = null;
-    tidy();
-    status(`${keep.length} fotoğraf ${S.pages.length} yaprağa dizildi. Şeritte iki fotoğraf arasına dokunarak yaprak bölebilirsiniz.`);
-    render(); scheduleSave();
+    busy(true);
+    try {
+      status('Fotoğraflar hazırlanıyor…');
+      const yuz = await window.hm4Diz.incele(keep, (i, n) => status(`Fotoğraflar inceleniyor… ${i} / ${n}`));
+      if (byId('sortMode').value === 'color') await Promise.all(keep.map(ensureColor));
+      byId('leaves').value = leaves;
+      const c = cfg();
+      const list = window.hm4Diz.plan(sortPhotos(keep), { leaves, cfg: c, templatesFor, mode: byId('sortMode').value });
+      S.pages = list.map((l) => l.ids);
+      S.out = S.photos.filter((p) => outSet.has(p.id)).map((p) => p.id);
+      S.tpl = {}; S.adj = {}; S.gap = {}; S.lock = {}; S.sheet = 0; S.sel = null; S.multi = []; S.edit = null;
+      list.forEach((l, i) => {
+        S.tpl[i] = l.key; S.lock[i] = { key: l.key, order: l.order, n: l.ids.length };
+        l.crops.forEach(({ id, cx, cy, r }) => {
+          const p = photoById(id), k = Math.max(r.w / p.w, r.h / p.h);
+          const cr = { z: 1, ox: (0.5 - cx) * p.w * k / r.w, oy: (0.5 - cy) * p.h * k / r.h };
+          geom(p.w, p.h, r.w, r.h, cr); S.crop[id] = cr;
+        });
+      });
+      tidy(); render(); scheduleSave();
+      status(`${keep.length} fotoğraf ${S.pages.length} yaprağa dizildi.${yuz ? '' : ' Yüzler incelenemedi; kareler ortadan kadrajlandı.'} Beğenmezseniz “Geri al”a basın.`);
+    } catch (e) { console.error(e); status('Dizilemedi. Sayfayı yenileyip tekrar deneyin.'); } finally { busy(false); }
   }
   // Şeridi, yaprak büyüklüklerini koruyarak yeniden sırala
   function resort() {

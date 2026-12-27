@@ -4845,3 +4845,11 @@ html.cmp-open{overflow:hidden}
 .ak-kapak{margin-top:18px}.ak-kapak__t{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin:4px 0 6px}.ak-kapak__t b{font-family:'Cormorant Garamond',serif;font-size:1.5rem;font-weight:600}.ak-kapak__t span{color:var(--muted,#777)}
 .ak-kapak summary{cursor:pointer;font-size:.9rem;text-decoration:underline;text-underline-offset:3px;padding:8px 0}.ak-kapak .field{margin-top:10px}
 .ak-chosen__img{width:100%;height:auto;max-width:420px;border-radius:12px;display:block;margin-bottom:12px}.ak-chosen__a{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+
+/* Otomatik diz penceresi */
+.dz-diz{width:min(480px,94vw)}.dz-diz__sum{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 14px!important}
+.dz-diz__sum b{display:block;font:500 3rem/1 var(--serif);font-variant-numeric:lining-nums}.dz-diz__sum>svg{width:22px;height:22px;opacity:.45}
+.dz-diz__l{display:flex;align-items:center;gap:16px;text-align:center}.dz-diz__l>span{min-width:62px}
+.dz-diz__l button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line,#d9d3c6);background:#fff;font-size:1.4rem;line-height:1;cursor:pointer;color:inherit}.dz-diz__l button:disabled{opacity:.35;cursor:default}
+.dz-diz__per{padding:12px 14px;background:#f1ece1;border-radius:10px;margin-bottom:10px!important}.dz-diz .check{margin-top:14px}.dz-diz__warn{margin-top:12px!important;font-size:.9rem}
+.dz-diz [hidden]{display:none!important}

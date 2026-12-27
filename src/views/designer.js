@@ -52,12 +52,22 @@ function designerPage(c, { selected: couple = null, project = null, couples = []
       <div class="al-foot"><button type="button" class="btn btn--outline" data-link-close>Vazgeç</button><button type="button" class="btn btn--primary" data-link-go disabled>Bağla</button></div>
     </div></dialog>` : ''}
 
+    <dialog class="al-dlg dz-diz" data-diz aria-labelledby="dz-diz-t"><div class="al-dlg__in">
+      <h2 id="dz-diz-t">Otomatik diz</h2>
+      <p class="dz-diz__sum"><span><b data-diz-n></b>fotoğraf</span>${icon('right')}<span class="dz-diz__l"><button type="button" data-diz-less aria-label="Yaprak azalt">−</button><span><b data-diz-l></b>yaprak</span><button type="button" data-diz-more aria-label="Yaprak ekle">+</button></span></p>
+      <p class="dz-diz__per">Yaprak başına <b data-diz-leaf></b>, sayfa başına <b data-diz-page></b> fotoğraf</p>
+      <p class="muted" data-diz-note aria-live="polite"></p>
+      <label class="check" data-diz-outrow hidden><input type="checkbox" data-diz-out checked><span>“Kenarda” bekleyen <span data-diz-outn></span> fotoğrafı da diz</span></label>
+      <p class="dz-diz__warn" data-diz-warn hidden>Şu anki yerleşim ve kadrajlar yeniden yapılır. “Geri al” ile dönebilirsiniz.</p>
+      <div class="al-foot"><button type="button" class="btn btn--outline" data-diz-close>Vazgeç</button><button type="button" class="btn btn--primary" data-diz-go>${icon('sparkle')}Diz</button></div>
+    </div></dialog>
+
     <section class="dz-settings" id="dz-settings" hidden>
       <div class="dz-settings__grid">
         ${num('pw', 'Sayfa genişliği (cm)', 30, { step: 0.5, min: 10 })}
         ${num('ph', 'Sayfa yüksekliği (cm)', 30, { step: 0.5, min: 10 })}
         ${num('leaves', 'Yaprak sayısı (otomatik diz)', 10, { min: 1 })}
-        <div class="field"><label for="perPage">Yaprak başına fotoğraf</label><select id="perPage" data-cfg><option value="mix">3–4 karışık</option><option value="3">3</option><option value="4">4</option></select></div>
+        <div class="field"><label for="perPage">Yaprak başına fotoğraf</label><select id="perPage" data-cfg><option value="mix">Fotoğraf sayısına göre</option><option value="3">3</option><option value="4">4</option></select></div>
         ${num('gapPx', 'Fotoğraf arası (px, 300 DPI)', 30)}
         ${num('cut', 'Kesme / taşma payı (mm)', 5)}
         ${num('safe', 'Güvenli alan (mm)', 15)}
@@ -132,7 +142,7 @@ function designerPage(c, { selected: couple = null, project = null, couples = []
       </div>
     </div>
   </div>`;
-  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/designer.js?v=29'] });
+  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/diz.js?v=1', '/js/designer.js?v=30'] });
 }
 
 module.exports = { designerPage };
