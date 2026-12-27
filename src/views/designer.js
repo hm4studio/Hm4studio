@@ -142,7 +142,7 @@ function designerPage(c, { selected: couple = null, project = null, couples = []
       </div>
     </div>
   </div>`;
-  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/diz.js?v=1', '/js/designer.js?v=30'] });
+  return panelLayout(c, { title: `Albüm · ${couple ? couple.name : project.name}`, csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('list', demoAdmin), body, scripts: ['/js/diz.js?v=1', '/js/designer.js?v=31'] });
 }
 
 module.exports = { designerPage };

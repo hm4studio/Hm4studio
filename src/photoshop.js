@@ -61,12 +61,8 @@ function jobFile(job) {
   return fs.existsSync(path.join(dir, 'display.jpg')) ? { dir, file: 'display.jpg', name: (p.original_name || `foto-${p.id}`).replace(/\.[^.]+$/, '') + '.jpg' } : null;
 }
 
-// Yeni hali kaydet: düzenlenmiş fotoğrafın yerine geçer ya da yeni düzenlenmiş fotoğraf oluşturur
-function applyUpload(job, parts) {
-  // Bu fotoğraftan daha önce düzenlenmiş hal oluştuysa (bu ya da önceki iş) onun üstüne yazılır; kopya oluşmaz
-  const prev = job.result_photo_id || q("SELECT result_photo_id FROM ps_jobs WHERE photo_id = ? AND result_photo_id IS NOT NULL ORDER BY id DESC LIMIT 1").get(job.photo_id)?.result_photo_id;
-  const src = (prev && dbx.getPhoto(prev)) || dbx.getPhoto(job.file_photo_id);
-  if (!src) throw new Error('Fotoğraf bulunamadı');
+// src'nin düzenlenmiş hali: src zaten düzenlenmişse dosyası değişir, seçim karesiyse aynı adla düzenlenmiş fotoğraf oluşur
+function saveEdited(src, parts) {
   const key = newKey();
   media.saveCouplePhoto(src.couple_id, key, parts);
   const dim = media.jpegSize(parts.original && parts.originalExt === 'jpg' ? parts.original : parts.display) || {};
@@ -81,6 +77,15 @@ function applyUpload(job, parts) {
     // Geri dönüş: düzenlenmiş hali hiç yoktu (bu sürüme dönmek, düzenlenmiş fotoğrafı kaldırır)
     q("INSERT INTO photo_versions(photo_id, file_key, note) VALUES(?, NULL, 'seçimdeki hali')").run(resultId);
   }
+  return resultId;
+}
+// Yeni hali kaydet: düzenlenmiş fotoğrafın yerine geçer ya da yeni düzenlenmiş fotoğraf oluşturur
+function applyUpload(job, parts) {
+  // Bu fotoğraftan daha önce düzenlenmiş hal oluştuysa (bu ya da önceki iş) onun üstüne yazılır; kopya oluşmaz
+  const prev = job.result_photo_id || q("SELECT result_photo_id FROM ps_jobs WHERE photo_id = ? AND result_photo_id IS NOT NULL ORDER BY id DESC LIMIT 1").get(job.photo_id)?.result_photo_id;
+  const src = (prev && dbx.getPhoto(prev)) || dbx.getPhoto(job.file_photo_id);
+  if (!src) throw new Error('Fotoğraf bulunamadı');
+  const resultId = saveEdited(src, parts);
   setStatus(job.id, 'yuklendi', resultId);
   return resultId;
 }
@@ -112,4 +117,4 @@ try {
   q('DELETE FROM photo_versions WHERE file_key IS NOT NULL').run();
 } catch { /* ilk kurulumda tablo boş */ }
 
-module.exports = { createToken, tokenInfo, revokeToken, checkToken, createJob, getJob, setStatus, openJobs, coupleJobs, jobFile, applyUpload, versions, getVersion, restore };
+module.exports = { createToken, tokenInfo, revokeToken, checkToken, createJob, getJob, setStatus, openJobs, coupleJobs, jobFile, applyUpload, saveEdited, versions, getVersion, restore };

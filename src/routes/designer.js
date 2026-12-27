@@ -28,6 +28,15 @@ const shotOf = (p) => {
 const baseKey = (name) => String(name || '').toLowerCase().replace(/\.[a-z0-9]{2,5}$/, '').replace(/[^a-z0-9]/g, '');
 const serialKey = (name) => { const m = String(name || '').replace(/\.[a-z0-9]{2,5}$/i, '').match(/\d{3,}/g); return m ? m[m.length - 1] : ''; };
 
+// İki dosya adı aynı kare mi (DSC04391.jpg · DSC04391-Düzenle.jpg · 04391.jpg)
+function sameShot(x, y) {
+  const a = baseKey(x), b = baseKey(y);
+  if (!a || !b) return false;
+  if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
+  const s = serialKey(x);
+  return Boolean(s) && s === serialKey(y);
+}
+
 // Albüme girecek fotoğraflar (photos) ve sonradan eklenebilecek diğerleri (pool)
 function photoSets(couple, set = 'secim') {
   if (set === 'duzenli') {
@@ -44,14 +53,15 @@ function photoSets(couple, set = 'secim') {
   const byBase = new Map(), bySerial = new Map();
   for (const e of edited) {
     const b = baseKey(e.original_name), s = serialKey(e.original_name);
-    if (b && !byBase.has(b)) byBase.set(b, e);
-    if (s && !bySerial.has(s)) bySerial.set(s, e);
+    // aynı karenin birden çok düzenlenmişi varsa en son yüklenen geçerlidir
+    if (b && !(byBase.get(b)?.id > e.id)) byBase.set(b, e);
+    if (s && !(bySerial.get(s)?.id > e.id)) bySerial.set(s, e);
   }
   const findEdit = (p) => {
     const b = baseKey(p.original_name), s = serialKey(p.original_name);
     if (byBase.has(b)) return byBase.get(b);
     for (const [k, e] of byBase) if (b && (k.startsWith(b) || b.startsWith(k))) return e;
-    return s ? bySerial.get(s) : null;
+    return s ? bySerial.get(s) : p.kind === 'duzenli' ? p : null;
   };
   const map = (p) => {
     const e = findEdit(p);
@@ -73,7 +83,10 @@ function photoSets(couple, set = 'secim') {
   const inList = new Set(list.map((p) => p.id));
   // Değişen kareler: tasarımda eski kare varsa yenisiyle değiştirilsin
   const swaps = Object.fromEntries(db.listSwaps(couple.id).filter((s) => s.new_photo_id).map((s) => [s.old_photo_id, s.new_photo_id]));
-  return { photos: list.map(map), pool: db.listPhotos(couple.id, 'secim').filter((p) => !inList.has(p.id)).map(map), swaps };
+  // Bilgisayardan yüklenen, çiftin hiçbir karesine karşılık gelmeyen düzenlenmişler de albümde kullanılabilir
+  const all = [...list, ...db.listPhotos(couple.id, 'secim').filter((p) => !inList.has(p.id))];
+  const own = edited.filter((e) => findEdit(e)?.id === e.id && !all.some((p) => sameShot(p.original_name, e.original_name))).map(map);
+  return { photos: list.map(map), pool: [...all.slice(list.length).map(map), ...own], swaps };
 }
 const photoList = (couple, set) => photoSets(couple, set).photos;
 
@@ -171,6 +184,27 @@ function register(router) {
     if (text.length > 200 * 1024) throw new HttpError(413, 'Taslak çok büyük.');
     db.setAlbumDraft(couple.id, text || null);
     json(res, { ok: true });
+  });
+  // Değiştir › Bilgisayardan yükle: aynı karenin dosyasıysa o karenin yeni hali olur, değilse yeni fotoğraf olarak eklenir
+  router.post('/admin/ciftler/:id/tasarimci/kare', async (req, res, { params }) => {
+    if (req.session?.kind !== 'admin') throw new HttpError(401, 'Oturum gerekli');
+    checkCsrf(req);
+    const couple = coupleOr404(params.id);
+    media.markUploadActivity();
+    const parts = media.splitParts(req, await readBody(req, config.maxUploadBytes));
+    const name = decodeURIComponent(String(req.headers['x-filename'] || '')).replace(/[\u0000-\u001f<>"]/g, '').trim().slice(0, 160) || 'foto.jpg';
+    const set = req.headers['x-set'] === 'duzenli' ? 'duzenli' : 'secim';
+    const { photos, pool } = photoSets(couple, set);
+    const all = [...photos, ...pool];
+    const exact = all.filter((p) => baseKey(p.name) === baseKey(name)), near = exact.length ? exact : all.filter((p) => sameShot(p.name, name));
+    const hit = near.find((p) => p.id === Number(req.headers['x-photo'])) || near[0];
+    const src = hit && db.getPhoto(hit.fileId);
+    if (src) { ps.saveEdited(src, parts); return json(res, { ok: true, id: hit.id }); }
+    if (config.demoMode && db.listPhotos(couple.id).length >= config.demoMaxPhotos) throw new HttpError(400, 'Demoda daha fazla fotoğraf yüklenemez.');
+    const fileKey = crypto.randomBytes(16).toString('hex');
+    media.saveCouplePhoto(couple.id, fileKey, parts);
+    const dim = media.jpegSize(parts.display) || {};
+    json(res, { ok: true, id: db.addPhoto({ coupleId: couple.id, fileKey, originalName: name, originalExt: parts.originalExt || null, kind: 'duzenli', w: dim.w || null, h: dim.h || null }) });
   });
   registerExtra(router, coupleOr404);
   registerProjects(router);

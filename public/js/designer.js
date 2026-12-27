@@ -1167,15 +1167,18 @@
       const f = fi.files[0]; if (!f) return;
       if (local || isProj) { const before = S.photos.length; await addFiles([f]); const np = S.photos[before]; dlg.close(); if (np) replacePhoto(id, np.id); return; }
       dlg.close();
-      const nid = await uploadEdited(f);
+      const nid = await uploadEdited(f, id);
       if (!nid) return;
+      const before = (photoById(nid) || {}).src;
       await refreshPhotos();
-      try { const r = await fetch(`${base}/tasarimci.json?set=${S.set}`, { credentials: 'same-origin' }); const d = await r.json(); S.pool = d.pool || S.pool; } catch { /* sonra */ }
-      const hit = [...S.photos, ...S.pool].find((p) => p.fileId === nid);
-      if (!hit) { status(`${f.name} çiftin düzenlenmiş fotoğraflarına yüklendi, ama bu adla eşleşen seçim fotoğrafı yok. Dosya adını çiftin seçtiği kareyle aynı yapın (ör. DSC04391.jpg).`); render(); return; }
-      if (hit.id === id) { status(`${f.name} yüklendi; bu karenin yeni hali çerçeveye geldi, tasarım değişmedi.`); render(); scheduleSave(); return; }
-      if (!byPid.has(hit.id)) { S.photos.push(hit); S.extra.push(hit.id); indexPhotos(); S.out.push(hit.id); }
-      replacePhoto(id, hit.id);
+      let hit = photoById(nid);
+      if (!hit) {
+        try { const r = await fetch(`${base}/tasarimci.json?set=${S.set}`, { credentials: 'same-origin' }); const d = await r.json(); S.pool = d.pool || S.pool; hit = [...d.photos, ...S.pool].find((p) => p.id === nid); } catch { /* aşağıda söylenir */ }
+      }
+      if (!hit) { status(`${f.name} yüklendi ama ekrana alınamadı. Sayfayı yenileyip tekrar deneyin.`); return; }
+      if (nid === id) { S.sel = id; versionsFor = null; status(hit.src === before ? `${f.name} yüklendi.` : `${f.name} çerçeveye kondu; tasarım değişmedi.`); render(); scheduleSave(); return; }
+      if (!byPid.has(nid)) { S.photos.push(hit); if (S.set !== 'duzenli') S.extra.push(nid); indexPhotos(); S.out.push(nid); }
+      replacePhoto(id, nid);
     });
     dlg.append(head, q, tabs, grid, foot);
     dlg.addEventListener('close', () => dlg.remove());
@@ -1184,8 +1187,8 @@
     dlg.showModal();
     q.focus();
   }
-  // Bilgisayardaki dosyayı çiftin düzenlenmiş fotoğraflarına yükler (aynı adlı seçim karesinin düzenlenmiş hali olur)
-  async function uploadEdited(f) {
+  // Bilgisayardaki dosyayı çiftin düzenlenmişlerine yükler; dönen değer albümdeki fotoğraf kimliğidir
+  async function uploadEdited(f, cur) {
     const cid = (base.match(/\/admin\/ciftler\/(\d+)/) || [])[1];
     if (!cid) { status('Bu albümde dosya yüklenemez.'); return null; }
     try {
@@ -1195,11 +1198,13 @@
       const thumb = await blobOf(640, 0.82), display = await blobOf(2400, 0.9);
       URL.revokeObjectURL(url);
       status(`${f.name} yükleniyor…`);
-      const r = await fetch(`/admin/ciftler/${cid}/fotograflar`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', Accept: 'application/json', 'X-CSRF-Token': csrf, 'X-Parts': `thumb:${thumb.size},display:${display.size}`, 'X-Filename': encodeURIComponent(f.name), 'X-Category': 'duzenli' }, body: new Blob([thumb, display]) });
+      const parts = [['thumb', thumb], ['display', display]];
+      if (/^image\/(jpeg|png|webp)$/.test(f.type) && f.size < 55 * 1024 * 1024) parts.push(['original', f]); // baskı için tam boy
+      const r = await fetch(`/admin/ciftler/${cid}/tasarimci/kare`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', Accept: 'application/json', 'X-CSRF-Token': csrf, 'X-Parts': parts.map(([n, b]) => `${n}:${b.size}`).join(','), 'X-Filename': encodeURIComponent(f.name), 'X-Photo': String(cur), 'X-Set': S.set }, body: new Blob(parts.map(([, b]) => b)) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.ok) throw new Error(d.error || 'yüklenemedi');
+      if (!r.ok || !d.ok) throw new Error(d.error || 'bağlantıyı kontrol edip tekrar deneyin');
       return d.id;
-    } catch (err) { status(`${f.name} yüklenemedi: ${err.message}`); return null; }
+    } catch (err) { status(err.name === 'EncodingError' ? `${f.name} açılamadı. JPG olarak dışa aktarıp yeniden seçin.` : `${f.name} yüklenemedi: ${err.message}`); return null; }
   }
 
   // ── Photoshop ──
@@ -1243,6 +1248,7 @@
       const data = await r.json();
       [...data.photos, ...(data.pool || [])].forEach((n) => {
         const p = photoById(n.id);
+        if (p && p.src !== n.src) delete p.az;
         if (p) Object.assign(p, { thumb: n.thumb, src: n.src, full: n.full, w: n.w, h: n.h, fileId: n.fileId, edited: n.edited }); stripSig = '';
         const q = S.pool.find((x) => x.id === n.id); if (q && q !== p) Object.assign(q, n);
       });
