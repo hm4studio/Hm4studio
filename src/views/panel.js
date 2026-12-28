@@ -630,7 +630,7 @@ function couplePhotos(c, { couple, photos, totalCount, editedCount = 0, favCount
 
 // Video: klip, film, reels — izle ve indir
 // Albüm tasarımı: sayfa sayfa "beğendim" / "değişiklik istiyorum + not", sonunda onay ya da değişiklikleri gönder
-function coupleAlbum(c, { couple, pages, csrf, flash: f }) {
+function coupleAlbum(c, { couple, pages, cover, csrf, flash: f }) {
   const st = couple.album_design_state;
   const open = st === 'hazir';
   const reviewed = pages.filter((p) => p.status !== 'bekliyor').length;
@@ -659,14 +659,21 @@ function coupleAlbum(c, { couple, pages, csrf, flash: f }) {
         <a class="alb-rev__go" href="#duzeltilen">Düzeltilen sayfalara git ${icon('down')}</a>
       </div>` : ''}
       ${open ? h`<p class="alb-progress" data-alb-progress>${reviewed} / ${pages.length} sayfa incelendi</p>` : ''}
+      ${pages.length > 1 && cover ? h`<div class="oseg alb-tabs" role="group" aria-label="Görünüm" data-alb-tabs hidden><button type="button" data-alb-view="sayfa" aria-pressed="true">Sayfalar</button><button type="button" data-alb-view="uc" aria-pressed="false">3D albüm</button></div>
+      <div class="alb3d" data-alb3d data-kapak="${JSON.stringify(cover)}" hidden>
+        <canvas aria-label="Üç boyutlu albümünüz" tabindex="0"></canvas>
+        <p class="alb3d__st" role="status" data-3d-st>Albümünüz hazırlanıyor…</p>
+        <div class="alb3d__nav"><button type="button" class="btn btn--outline btn--sm" data-3d-geri hidden>Geri</button><button type="button" class="btn btn--primary btn--sm" data-3d-ileri hidden>Kapağı aç</button></div>
+      </div>
+      <p class="muted alb3d__tip" data-3d-tip hidden>${cover.ornek ? 'Kapak örnektir; albüm modelinizi seçince kendi kapağınız görünür. ' : ''}Renkleri ve ince ayrıntıları “Sayfalar” görünümünde kontrol edin.</p>` : ''}
       <ol class="alb-pages" data-album data-total="${pages.length}">
         ${pages.map((p, i) => h`<li class="alb-page${open && p.version > 1 && p.status === 'bekliyor' ? ' is-rev' : ''}" data-alb-page="${p.id}" data-status="${p.status}"${p.id === firstRev ? raw(' id="duzeltilen"') : ''}>
           <a class="alb-page__img" href="/m/a/${p.id}/display?v=${p.version}.${String(p.file_key || '').slice(0, 8)}" data-lb data-caption="Sayfa ${i + 1}"><img src="/m/a/${p.id}/display?v=${p.version}.${String(p.file_key || '').slice(0, 8)}" alt="Albüm sayfası ${i + 1}" loading="lazy" decoding="async"></a>
           <div class="alb-page__bar">
             <span class="alb-page__num">Sayfa ${i + 1}${p.version > 1 && p.status === 'bekliyor' ? h` <span class="alb-page__new">Düzeltildi</span>` : ''}</span>
             ${open ? h`<div class="alb-page__btns" role="group" aria-label="Sayfa ${i + 1}">
-              <button type="button" class="alb-btn" data-alb-set="onay" aria-pressed="${p.status === 'onay'}">${icon('check')}Beğendim</button>
-              <button type="button" class="alb-btn" data-alb-set="degisiklik" aria-pressed="${p.status === 'degisiklik'}">Değişiklik istiyorum</button>
+              <button type="button" class="alb-btn" data-alb-set="onay" aria-pressed="${String(p.status === 'onay')}">${icon('check')}Beğendim</button>
+              <button type="button" class="alb-btn" data-alb-set="degisiklik" aria-pressed="${String(p.status === 'degisiklik')}">Değişiklik istiyorum</button>
             </div>` : h`<span class="alb-page__state">${{ onay: 'Beğendiniz', degisiklik: 'Değişiklik istediniz', bekliyor: '' }[p.status]}</span>`}
           </div>
           ${open ? h`<div class="alb-page__note" data-alb-note${p.status === 'degisiklik' ? '' : raw(' hidden')}>
@@ -689,7 +696,7 @@ function coupleAlbum(c, { couple, pages, csrf, flash: f }) {
         <p class="muted" data-alb-hint>Onaylamak için tüm sayfaları “Beğendim” olarak işaretleyin; değişiklik istediğiniz sayfa varsa hepsini inceledikten sonra “Değişiklikleri gönder”e basın.</p>
       </div>` : ''}
     </section>`;
-  return coupleShell(c, { couple, page: 'album', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=10', '/js/album.js?v=1'] });
+  return coupleShell(c, { couple, page: 'album', csrf, flash: f, body, scripts: ['/js/kontrol.js?v=1', '/js/panel.js?v=10', '/js/kapak.js?v=1', '/js/album.js?v=2', '/js/album3d.js?v=1'] });
 }
 
 function coupleVideos(c, { couple, videos, csrf, flash: f }) {

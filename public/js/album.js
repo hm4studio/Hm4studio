@@ -28,6 +28,7 @@
     page.dataset.status = status;
     page.querySelectorAll('[data-alb-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.albSet === status)));
     refresh();
+    document.dispatchEvent(new CustomEvent('hm4:sayfa', { detail: { page, status } }));
     return true;
   }
 

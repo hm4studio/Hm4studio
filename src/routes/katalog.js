@@ -271,4 +271,12 @@ function register(router) {
     redirect(res, '/panel/albumum');
   });
 }
-module.exports = { register, choiceOf };
+// 3D albümün kapağı: çiftin seçtiği model ve kumaş; seçilmediyse sade örnek kapak
+function coverFor(couple) {
+  const ch = choiceOf(couple); const item = ch && katalog.list().find((x) => x.no === ch.no);
+  const renk = item && (item.renkler.find((r) => r.ad === ch.renk) || item.renkler[0]);
+  const isim = namesOf(couple, ch); const tarih = ch ? ch.tarih || '' : dateTr(couple.event_date);
+  if (!renk) return { ornek: true, isim, tarih, boy: '30x60', doku: '/images/katalog/doku-vip-kadife-antrasit-gri.jpg', spec: [{ t: 'yazi', p: [0.5, 0.48], f: 'script', m: 'altin', s: 0.1, w: 0.8 }] };
+  return { isim, tarih, boy: ch.kod, doku: renk.doku, spec: item.tasarim, foto: coverPhoto(couple) || '' };
+}
+module.exports = { register, choiceOf, coverFor };

@@ -4872,3 +4872,14 @@ html.cmp-open{overflow:hidden}
 .act__undo{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;gap:16px;align-items:center;background:#1f2a3a;color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 12px 32px rgba(20,25,35,.3);font-size:.9rem}
 .act__undo button{border:0;background:none;color:#e6cf9a;font:600 .9rem var(--sans);padding:4px;cursor:pointer}
 @media (max-width:620px){.act__row{flex-wrap:wrap}.act__m{flex-basis:calc(100% - 60px)}.act__b{width:100%;padding-left:48px}}
+
+/* Çift paneli: 3D albüm */
+.alb-tabs{display:flex;width:100%;max-width:420px;margin:0 0 16px}.alb-tabs[hidden]{display:none}.alb-tabs button{flex:1;border:0;background:none;font:inherit;font-weight:500;min-height:44px;border-radius:999px;color:var(--pencil);cursor:pointer}
+.alb-tabs button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.alb3d{position:relative;height:clamp(320px,52vh,620px);border-radius:16px;background:#d5d9de;overflow:hidden}.alb3d[hidden]{display:none}
+.alb3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab;outline-offset:-3px}
+.alb3d__st{position:absolute;inset:0;margin:0;display:grid;place-items:center;padding:24px;text-align:center}.alb3d__st[hidden]{display:none}
+.alb3d__nav{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:10px}.alb3d__nav .btn{width:auto;min-height:44px;border-radius:22px;padding:0 20px}.alb3d__nav [hidden]{display:none}
+.alb3d__tip{margin:10px 0 18px;font-size:.86rem}
+.alb-pages.is-3d{gap:0}.alb-pages.is-3d .alb-page__img{display:none}.alb-pages.is-3d .alb-page[hidden]{display:none}.alb-pages.is-3d .is-rev{outline:0}
+@media (max-width:699px){.alb3d{height:clamp(300px,42vh,380px)}.cpage>.panel-section__head{display:block}}

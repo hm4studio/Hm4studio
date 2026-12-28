@@ -222,7 +222,7 @@ function register(router) {
     if (!requireCouple(req, res)) return;
     const couple = me(req);
     if (!couple.album_design_state) return redirect(res, '/panel');
-    html(res, views.coupleAlbum(getContent(), { couple, pages: db.listAlbumPages(couple.id), csrf: req.session.csrf, flash: takeFlash(req) }));
+    html(res, views.coupleAlbum(getContent(), { couple, pages: db.listAlbumPages(couple.id), cover: require('./katalog').coverFor(couple), csrf: req.session.csrf, flash: takeFlash(req) }));
   });
   router.post('/panel/album/sayfa/:id', async (req, res, { params }) => {
     if (!req.session || req.session.kind !== 'couple') throw new HttpError(401, 'Oturum gerekli');
