@@ -96,6 +96,43 @@ function register(router) {
     redirect(res, '/personel');
   });
 
+  // Çekimden önce ekipman kontrolü
+  const G = require('../ekipman');
+  const gearFor = (me, id) => {
+    const e = db.staffEvents(me.id).find((x) => x.id === Number(id));
+    if (!e) throw new HttpError(404, 'Bulunamadı');
+    return e;
+  };
+  router.get('/personel/cekim/:id/ekipman', (req, res, { params }) => {
+    const me = need(req, res);
+    if (!me) return;
+    const event = gearFor(me, params.id);
+    if (!G.open(event.event_date)) { say(me, `Ekipman kontrolü çekimden ${G.DAYS} gün önce açılır.`, 'error'); return redirect(res, '/personel'); }
+    html(res, views.gearPage(getContent(), ctx(me), { event, state: G.state(event, me.role), on: G.checked(event) }));
+  });
+  router.post('/personel/cekim/:id/ekipman', async (req, res, { params }) => {
+    const x = await post(req, res);
+    if (!x) return;
+    const { me, form } = x, event = gearFor(me, params.id);
+    if (!G.open(event.event_date)) throw new HttpError(409, 'Bu çekim için ekipman kontrolü kapalı.');
+    const items = G.itemsFor(event.duty, me.role), on = [].concat(form.kalem || []).filter((k) => items.includes(k)), json = JSON.stringify(on);
+    const what = `${event.couple_name} · ${event.event_type || 'Etkinlik'}`, back = `/personel/cekim/${event.id}/ekipman`;
+    if (form.ne === 'eksik') {
+      const left = items.filter((k) => !on.includes(k)), note = clean(form.not, 200);
+      if (!left.length && !note) { say(me, 'Eksik olanı işaretsiz bırakın ya da yazın.', 'error'); return redirect(res, back); }
+      const text = [left.join(', '), note].filter(Boolean).join(' · ').slice(0, 500);
+      db.setGear(event.id, me.id, json, false, text);
+      toAdmin(`Eksik ekipman: ${me.name}`, `${what}: ${text}`, '/admin/ekip#ekipman');
+      say(me, 'Eksik stüdyoya bildirildi.');
+    } else if (form.ne === 'onay') {
+      if (on.length !== items.length) { db.setGear(event.id, me.id, json, false, ''); say(me, 'Onaylamak için hepsini işaretleyin; eksik varsa “Eksik var” ile bildirin.', 'error'); return redirect(res, back); }
+      db.setGear(event.id, me.id, json, true, '');
+      say(me, 'Ekipmanın tamam, stüdyoya bildirildi.');
+      return redirect(res, '/personel');
+    } else if (!event.gear_at) db.setGear(event.id, me.id, json, false, event.gear_missing || ''); // işaretlendikçe saklanır
+    redirect(res, back);
+  });
+
   router.get('/personel/takvim', (req, res, { query }) => {
     const me = need(req, res);
     if (!me) return;

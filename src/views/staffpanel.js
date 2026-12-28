@@ -35,7 +35,7 @@ function shell(c, ctx, { page, title, sub = '', body }) {
     ${body}
     <form method="post" action="/personel/cikis" class="stf-out">${csrfF(me)}<button type="submit" class="btn btn--text btn--sm">${icon('logout')}Çıkış</button><p class="stf-info">Paneli açtığın saatler ve çevrimiçi olduğun stüdyo tarafından görülür.</p></form>
   </div>`;
-  return panelLayout(c, { title, csrf: me.csrf, nav, body: content, tabs, home: '/personel', scripts: ['/js/personel.js?v=2'] });
+  return panelLayout(c, { title, csrf: me.csrf, nav, body: content, tabs, home: '/personel', scripts: ['/js/personel.js?v=3'] });
 }
 
 const empty = (text) => h`<p class="stf-empty">${text}</p>`;
@@ -52,12 +52,37 @@ function shootCard(me, e, { today, crew, couple }) {
     ${where ? h`<p class="stf-m">${icon('pin')}${where}</p>` : ''}
     ${me.can.crew && crew.length > 1 ? h`<p class="stf-m">${icon('users')}${crew.map((x) => `${x.id === me.id ? 'Sen' : x.name}${x.duty ? ` (${x.duty})` : ''}`).join(', ')}</p>` : ''}
     ${e.package ? h`<p class="stf-m">${icon('camera')}${e.package}</p>` : ''}
+    ${gearLink(me, e)}
     <div class="stf-btns">
       ${me.can.couples ? h`<a class="btn btn--outline btn--sm" href="/personel/ciftler/${e.couple_id}">Çift kartı</a>` : me.can.plan ? h`<a class="btn btn--outline btn--sm" href="/personel/cekim/${e.id}">Çekim planı</a>` : ''}
       ${where ? h`<a class="btn btn--outline btn--sm" href="https://www.google.com/maps/search/?api=1&query=${mapq}" target="_blank" rel="noopener">${icon('pin')}Yol tarifi</a>` : ''}
       ${me.can.phone && couple?.phone ? h`<a class="btn btn--outline btn--sm" href="tel:+${couple.phone}">${icon('phone')}Çifti ara</a>` : ''}
     </div>
   </article>`;
+}
+
+// Ekipman kontrolü: çekim yaklaşınca kartta tek düğme
+function gearLink(me, e) {
+  const G = require('../ekipman');
+  if (!G.open(e.event_date) || e.done_at || e.duty === undefined) return '';
+  const s = G.state(e, me.role), url = `/personel/cekim/${e.id}/ekipman`;
+  if (s.key === 'ok') return h`<a class="stf-gear is-ok" href="${url}">${icon('check')}<span>Ekipmanın tamam<small>${G.at(e.gear_at)} onayladın</small></span></a>`;
+  if (s.key === 'eksik') return h`<a class="stf-gear is-no" href="${url}">${icon('alert')}<span>Eksik bildirdin<small>${e.gear_missing}</small></span></a>`;
+  return h`<a class="stf-gear" href="${url}">${icon('tasks')}<span>Ekipmanını kontrol et<small>${s.n ? `${s.n} / ${s.total} işaretli` : 'Yola çıkmadan önce onayla'}</small></span>${icon('right')}</a>`;
+}
+function gearPage(c, ctx, { event: e, state: s, on }) {
+  const { me } = ctx, set = new Set(on);
+  const body = h`<a class="back-link" href="/personel">${icon('left')}Çekimlerim</a>
+    ${s.key === 'ok' ? h`<p class="stf-ok">${icon('check')}Onayladın. Bir şey değiştiyse yeniden işaretleyip bildirebilirsin.</p>` : s.key === 'eksik' ? h`<p class="stf-note">${icon('alert')}<span>Bildirdiğin eksik: <b>${e.gear_missing}</b>. Tamamlanınca hepsini işaretleyip onayla.</span></p>` : ''}
+    <form method="post" action="/personel/cekim/${e.id}/ekipman" class="stf-gl" data-gear>${csrfF(me)}
+      <p class="stf-gl__n"><b data-gear-n>${s.n}</b> / ${s.total} hazır</p>
+      <ul>${s.items.map((k) => h`<li><label><input type="checkbox" name="kalem[]" value="${k}"${set.has(k) ? raw(' checked') : ''}><span>${k}</span></label></li>`)}</ul>
+      <button class="btn btn--primary btn--block" type="submit" name="ne" value="onay" data-gear-ok>${icon('check')}Hepsi tamam, onaylıyorum</button>
+      <details class="stf-gl__e"${s.key === 'eksik' ? raw(' open') : ''}><summary>Eksik var</summary>
+        <p>İşaretlemediklerin eksik olarak gider. İstersen not ekle.</p>
+        <input class="input" name="not" maxlength="200" placeholder="ör. 2. pil dolmuyor" aria-label="Not"><button class="btn btn--outline btn--block" type="submit" name="ne" value="eksik">Stüdyoya bildir</button></details>
+    </form>`;
+  return shell(c, ctx, { page: 'cekim', title: 'Ekipman kontrolü', sub: `${e.couple_name} · ${e.event_type || 'Etkinlik'} · ${long(e.event_date)}${e.start_time ? ` · ${e.start_time}` : ''}`, body });
 }
 
 function shootsPage(c, ctx, { upcoming, waiting, today, info }) {
@@ -67,7 +92,7 @@ function shootsPage(c, ctx, { upcoming, waiting, today, info }) {
     <p class="stf-h">Sıradaki çekim</p>
     ${next ? shootCard(me, next, { today, ...info(next) }) : empty('Sana atanmış yaklaşan çekim yok.')}
     ${rest.length ? h`<p class="stf-h">Yaklaşanlar</p><ul class="stf-list">${rest.slice(0, 30).map((e) => h`<li><a href="/personel/cekim/${e.id}">
-      <span><b>${e.couple_name} · ${e.event_type || 'Etkinlik'}</b><small>${[e.start_time, place(me, e), e.duty].filter(Boolean).join(' · ')}</small></span><em>${short(e.event_date)}</em></a></li>`)}</ul>` : ''}
+      <span><b>${e.couple_name} · ${e.event_type || 'Etkinlik'}</b><small>${[e.start_time, place(me, e), e.duty].filter(Boolean).join(' · ')}</small></span><em>${short(e.event_date)}</em></a>${gearLink(me, e)}</li>`)}</ul>` : ''}
     ${waiting.length ? h`<p class="stf-h">Onay bekleyen</p>${waiting.map((e) => h`<article class="stf-card">
       <p class="stf-k">${long(e.event_date)}</p><h2 class="stf-t">${e.couple_name} · ${e.event_type || 'Etkinlik'}</h2>
       ${e.claimed_at ? h`<p class="stf-ok">${icon('check')}Bildirdin, stüdyo onayı bekleniyor</p>` : me.can.confirm ? h`<form method="post" action="/personel/cekim/${e.id}/yaptim">${csrfF(me)}<button class="btn btn--primary btn--sm" type="submit">${icon('check')}Çekimi yaptım</button></form>` : h`<p class="stf-m">Stüdyo onayı bekleniyor</p>`}
@@ -193,4 +218,4 @@ function loginFail(c) {
   return publicLayout(c, { title: 'Personel girişi', description: 'Personel paneli', body: h`<section class="section"><div class="container"><h1 class="page-title">Personel girişi</h1><p class="page-lead">Panele, stüdyonun WhatsApp’tan gönderdiği bağlantıyla girilir. Bağlantınız çalışmıyorsa stüdyodan yenisini isteyin.</p></div></section>` });
 }
 
-module.exports = { shootsPage, shootPage, calendarPage, couplesPage, couplePage, tasksPage, flashListPage, flashPage, earningsPage, loginFail, FLASH };
+module.exports = { gearPage, shootsPage, shootPage, calendarPage, couplesPage, couplePage, tasksPage, flashListPage, flashPage, earningsPage, loginFail, FLASH };

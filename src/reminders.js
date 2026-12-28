@@ -23,6 +23,7 @@ function tasksTomorrow() {
 
 async function tick() {
   try { tasksTomorrow(); } catch (err) { console.error('Görev listesi:', err.message); }
+  try { require('./ekipman').tick(nowHm()); } catch (err) { console.error('Ekipman:', err.message); }
   try { preNotify(); } catch (err) { console.error('Hatırlatıcı:', err.message); }
 }
 

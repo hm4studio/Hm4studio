@@ -580,6 +580,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS staff_days (
 )`);
 addColumn('event_team', 'duty', "TEXT NOT NULL DEFAULT ''");
 addColumn('event_team', 'claimed_at', 'TEXT');
+addColumn('event_team', 'gear_json', 'TEXT');            // ekipman kontrolü: işaretlenenler
+addColumn('event_team', 'gear_at', 'TEXT');              // "hepsi tamam" onayı
+addColumn('event_team', 'gear_missing', "TEXT NOT NULL DEFAULT ''"); // bildirilen eksik
 db.exec(`
 CREATE TABLE IF NOT EXISTS staff_sessions (
   id_hash TEXT PRIMARY KEY,
@@ -818,9 +821,17 @@ module.exports = {
   setStaffShift: (id, at, days) => q('UPDATE team SET shift_at = ?, shift_days = ? WHERE id = ?').run(at, days, id),
   // Personelin göreceği çekimler: hiçbir para alanı seçilmez
   staffEvents: (memberId = null) => q(`SELECT e.id, e.couple_id, e.event_type, e.event_date, e.start_time, e.city, e.venue, e.package, e.team, e.flex, c.name AS couple_name
-      ${memberId ? ', x.duty, x.done_at, x.claimed_at' : ''} FROM events e JOIN couples c ON c.id = e.couple_id ${memberId ? 'JOIN event_team x ON x.event_id = e.id AND x.member_id = ?' : ''}
+      ${memberId ? ', x.duty, x.done_at, x.claimed_at, x.gear_json, x.gear_at, x.gear_missing' : ''} FROM events e JOIN couples c ON c.id = e.couple_id ${memberId ? 'JOIN event_team x ON x.event_id = e.id AND x.member_id = ?' : ''}
       ORDER BY e.event_date, e.start_time, e.id`).all(...(memberId ? [memberId] : [])),
   eventCrew: (eventId) => q('SELECT t.id, t.name, x.duty, x.done_at, x.claimed_at FROM event_team x JOIN team t ON t.id = x.member_id WHERE x.event_id = ? ORDER BY t.name').all(eventId),
+  gearRows: (from, to) => q(`SELECT x.event_id, x.member_id, x.duty, x.gear_json, x.gear_at, x.gear_missing, t.name AS member_name, t.role, t.phone, t.access_token,
+      e.event_type, e.event_date, e.start_time, e.couple_id, c.name AS couple_name FROM event_team x JOIN team t ON t.id = x.member_id AND t.active = 1
+      JOIN events e ON e.id = x.event_id JOIN couples c ON c.id = e.couple_id WHERE e.event_date BETWEEN ? AND ? AND x.done_at IS NULL ORDER BY e.event_date, e.start_time, e.id, t.name`).all(from, to),
+  // Aynı gün aynı görevle birden çok çekimi varsa tek kontrol hepsine sayılır
+  setGear: (eventId, memberId, json, ok, missing) => q(`UPDATE event_team SET gear_json = ?, gear_missing = ?, gear_at = CASE WHEN ? THEN datetime('now') ELSE NULL END
+      WHERE member_id = ? AND duty = (SELECT duty FROM event_team WHERE event_id = ? AND member_id = ?)
+        AND event_id IN (SELECT id FROM events WHERE event_date = (SELECT event_date FROM events WHERE id = ?))`).run(json, missing, ok ? 1 : 0, memberId, eventId, memberId, eventId),
+  clearGear: (eventId) => q("UPDATE event_team SET gear_json = NULL, gear_at = NULL, gear_missing = '' WHERE event_id = ?").run(eventId), // tarih değişti: kontrol yeniden yapılır
   setDuty: (eventId, memberId, duty) => q('UPDATE event_team SET duty = ? WHERE event_id = ? AND member_id = ?').run(duty, eventId, memberId),
   claimShoot: (eventId, memberId) => q("UPDATE event_team SET claimed_at = datetime('now') WHERE event_id = ? AND member_id = ? AND done_at IS NULL AND claimed_at IS NULL").run(eventId, memberId).changes,
   claimedShoots: () => q(`SELECT x.event_id, x.member_id, t.name AS member_name, e.event_type, e.event_date, e.couple_id, c.name AS couple_name FROM event_team x

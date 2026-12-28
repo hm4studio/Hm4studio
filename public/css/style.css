@@ -4897,3 +4897,16 @@ html.cmp-open{overflow:hidden}
 @media (max-width:560px){.tm-on a{grid-template-columns:auto minmax(0,1fr) minmax(0,1.1fr) 3.5em;gap:9px}.tm-on .tm-av{width:34px;height:34px}.tm-on strong{font-size:1.1rem}}
 .tm-on__c{color:#2f6b3f;font-weight:600}.tm-on li .tm-av{position:relative}.tm-on li.is-on .tm-av::after{content:"";position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;background:#2f9e55;border:2px solid #fff}.tm-on li.is-on .tm-on__s small{color:#2f6b3f;font-weight:600}
 .tm-c .tm-t .tm-av{color:#e3c27a}
+
+/* Ekipman kontrolü: personel paneli */
+.stf-gear{display:flex!important;justify-content:flex-start!important;gap:12px;align-items:center;background:#1f2a3c;color:#fff!important;border-radius:12px;padding:13px 14px!important;margin:12px 0 4px;text-decoration:none}.stf-gear svg{width:20px;height:20px;flex:none;color:#e3c27a!important}.stf-gear span{flex:1;font-weight:600}.stf-gear small{display:block;font-weight:400;font-size:.8rem;color:#cfd4dc!important}
+.stf-gear.is-ok{background:#eef5ee;color:#2f6b3f!important}.stf-gear.is-no{background:#fdf1e3;color:#8a4a12!important}.stf-gear.is-ok svg,.stf-gear.is-ok small{color:#2f6b3f!important}.stf-gear.is-no svg,.stf-gear.is-no small{color:#8a4a12!important}
+.stf-gl{background:#fff;border:1px solid #e8e2d8;border-radius:16px;padding:16px;margin-top:12px}.stf-gl__n{margin:0 0 6px;color:#666}.stf-gl__n b{font:500 1.8rem/1 'Cormorant Garamond',Georgia,serif;color:#1f2a3c}
+.stf-gl ul{list-style:none;margin:0 0 16px;padding:0}.stf-gl li+li{border-top:1px solid #eee}.stf-gl li label{display:flex;gap:14px;align-items:center;min-height:52px;cursor:pointer}.stf-gl li input{width:24px;height:24px;flex:none;accent-color:#2f6b3f}.stf-gl li :checked+span{color:#2f6b3f}
+.stf-gl button:disabled{opacity:.45}.stf-gl__e{margin-top:14px}.stf-gl__e summary{cursor:pointer;padding:10px 0;font-weight:600;color:#b03a2e}.stf-gl__e p{margin:0 0 8px;font-size:.88rem;color:#666}.stf-gl__e .input{width:100%;margin-bottom:10px}
+/* Ekipman onayı: Ekip sayfası */
+.tm-gear{margin:0 0 20px;scroll-margin-top:90px}.tm-gear__e+.tm-gear__e{margin-top:14px;padding-top:14px;border-top:1px solid var(--rule,#e3ded6)}.tm-gear__e p{margin:0 0 4px;font-size:.92rem}.tm-gear ul{list-style:none;margin:0;padding:0}
+.tm-gear li{display:flex;gap:12px;align-items:center;min-height:52px;flex-wrap:wrap}.tm-gear li>span:first-child{flex:1 1 120px}.tm-gear li b,.tm-gear li small{display:block}.tm-gear li b{font-weight:600;font-size:.92rem}.tm-gear small{color:var(--pencil);font-size:.82rem}.tm-gear__s{text-align:right;max-width:60%}.tm-gear .btn{width:auto}
+.tm-gear .is-ok .tm-gear__s b{color:#2f6b3f}.tm-gear .is-eksik .tm-gear__s b{color:#b3261e}.tm-gear .is-yarim .tm-gear__s b{color:#8a5a12}
+.tm-gl{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px}.tm-gl label{display:grid;gap:8px}.tm-gl .btn{justify-self:start;grid-column:1/-1;width:auto}
+.stf-list .stf-gear{margin:0 0 12px}

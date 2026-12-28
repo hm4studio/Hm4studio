@@ -215,7 +215,7 @@ function register(router) {
     let notified = 0;
     for (const e of list) {
       let id;
-      if (e.id && existing.has(e.id)) { db.updateEvent(e.id, e); id = e.id; kept.add(id); } else id = db.addEvent(coupleId, e);
+      if (e.id && existing.has(e.id)) { if ((existing.get(e.id).event_date || '') !== (e.eventDate || '')) db.clearGear(e.id); db.updateEvent(e.id, e); id = e.id; kept.add(id); } else id = db.addEvent(coupleId, e);
       const added = db.setEventTeam(id, e.teamIds);
       for (const [mid, duty] of Object.entries(e.duties || {})) db.setDuty(id, Number(mid), duty);
       for (const mid of added) if (e.eventDate) require('../personel').push(mid, 'Yeni çekim', `${db.getCouple(coupleId).name} · ${e.eventType || 'Etkinlik'} · ${e.eventDate}`);
@@ -508,7 +508,7 @@ function register(router) {
       const offset = Math.max(-104, Math.min(104, Number.parseInt(query.get('hafta'), 10) || 0));
       const start = tv.addD(tv.mondayOf(t), offset * 7);
       const events = db.eventsBetween(start, tv.addD(start, 6)).map((e) => ({ ...e, members: db.eventMembers(e.id) }));
-      return html(res, tv.gridPage(getContent(), { sessions: tv.sessionBox(team, db.staffOnDay(t), t, new Date(Date.now() + 3 * 3600e3).toISOString().slice(11, 16)), people, week: { start, offset, events }, year, years: seasonYears(accs.flatMap((x) => x.acc.rows), cur), today: t, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
+      return html(res, tv.gridPage(getContent(), { gear: tv.gearBox(db.gearRows(t, tv.addD(t, 2)), req.session.csrf, t), sessions: tv.sessionBox(team, db.staffOnDay(t), t, new Date(Date.now() + 3 * 3600e3).toISOString().slice(11, 16)), people, week: { start, offset, events }, year, years: seasonYears(accs.flatMap((x) => x.acc.rows), cur), today: t, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
     }
     const editId = Number(query.get('duzenle')) || null;
     const member = editId ? db.getMember(editId) : null;
@@ -528,6 +528,29 @@ function register(router) {
     redirect(res, '/admin/ekip');
   });
 
+  // Ekipman listeleri ve hatırlatma
+  router.get('/admin/ekip/ekipman', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    html(res, require('../views/team').gearListsPage(getContent(), { lists: require('../ekipman').lists(), csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
+  });
+  router.post('/admin/ekip/ekipman', async (req, res) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const G = require('../ekipman');
+    G.save(Object.fromEntries(Object.keys(G.lists()).map((k, i) => [k, form[`l${i}`]])));
+    setFlash(req, { message: 'Ekipman listeleri kaydedildi.', type: 'success' });
+    redirect(res, '/admin/ekip/ekipman');
+  });
+  router.post('/admin/ekip/ekipman/hatirlat', async (req, res) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const t = today();
+    const r = db.gearRows(t, require('../jobs').addDays(t, 2)).find((x) => x.event_id === toId(form.etkinlik) && x.member_id === toId(form.kisi));
+    if (!r) throw new HttpError(404, 'Bulunamadı');
+    require('../personel').push(r.member_id, 'Ekipmanını kontrol et', `${r.couple_name} · ${r.event_type || 'Etkinlik'}`, `/personel/cekim/${r.event_id}/ekipman`);
+    setFlash(req, { message: `${r.member_name} kişisine hatırlatma gönderildi.`, type: 'success' });
+    redirect(res, '/admin/ekip#ekipman');
+  });
   router.post('/admin/ekip/:id', async (req, res, { params }) => {
     const form = await formGuard(req, res);
     if (!form) return;

@@ -65,6 +65,27 @@ function sessionBox(team, rows, today, now) {
   return h`<section class="tm-w tm-on" aria-labelledby="tm-on-t"><div class="tm-wh"><h2 id="tm-on-t">Bugün oturum açanlar</h2><span class="muted">${on ? h`<b class="tm-on__c">${on} çevrimiçi</b> · ` : ''}${n} / ${list.length} açtı · ${now}</span></div>
     <ul>${list.map((x) => h`<li class="is-${x.cls}${x.on ? ' is-on' : ''}"><a href="/admin/ekip/${x.m.id}#oturum"><span class="tm-av" aria-hidden="true">${admin.initials(x.m.name)}</span><span class="tm-on__n"><b>${x.m.name}</b><small>${x.m.role || 'Personel'}</small></span><span class="tm-on__s"><b>${x.s}</b><small>${x.x}</small></span><strong>${x.t}</strong></a></li>`)}</ul></section>`;
 }
+// ── Ekipman onayı: bugünden iki gün sonrasına kadar olan çekimler ──
+function gearBox(rows, csrf, today) {
+  const G = require('../ekipman'), P = require('../personel'), db = require('../db');
+  const evs = new Map(); rows.forEach((r) => { if (!evs.has(r.event_id)) evs.set(r.event_id, []); evs.get(r.event_id).push(r); });
+  const when = (d) => (d === today ? 'Bugün' : d === addD(today, 1) ? 'Yarın' : shortDay(d));
+  return h`<section class="tm-w tm-gear" id="ekipman" aria-labelledby="tm-ge-t"><div class="tm-wh"><h2 id="tm-ge-t">Ekipman onayı</h2><a class="tm-today" href="/admin/ekip/ekipman">Listeleri düzenle</a></div>
+    ${evs.size ? [...evs.values()].map((l) => h`<div class="tm-gear__e"><p><b>${when(l[0].event_date)}${l[0].start_time ? ` ${l[0].start_time}` : ''}</b> · <a href="/admin/ciftler/${l[0].couple_id}">${l[0].couple_name}</a> · ${l[0].event_type || 'Etkinlik'}</p>
+      <ul>${l.map((r) => { const s = G.state(r, r.role); const msg = `Merhaba ${r.member_name.split(' ')[0]}, ${when(r.event_date).toLocaleLowerCase('tr-TR')} ${r.couple_name} çekimi için ekipmanını kontrol edip panelden onaylar mısın?${r.access_token ? `\n${P.link(r)}` : ''}`;
+        const push = r.access_token && db.listPushSubs('staff', r.member_id).length > 0;
+        return h`<li class="is-${s.key}"><span><b>${r.member_name}</b><small>${G.kindOf(r.duty, r.role)}</small></span><span class="tm-gear__s"><b>${!r.access_token ? 'Paneli kapalı' : { ok: 'Onayladı', eksik: 'Eksik var', yarim: `${s.n} / ${s.total} işaretli`, yok: 'Henüz bakmadı' }[s.key]}</b><small>${s.key === 'ok' ? G.at(r.gear_at) : s.key === 'eksik' ? r.gear_missing : ''}</small></span>
+          ${s.key === 'ok' || s.key === 'eksik' ? '' : push ? h`<form method="post" action="/admin/ekip/ekipman/hatirlat"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="etkinlik" value="${r.event_id}"><input type="hidden" name="kisi" value="${r.member_id}"><button class="btn btn--outline btn--sm" type="submit">Hatırlat</button></form>` : r.phone ? h`<a class="btn btn--outline btn--sm" href="https://wa.me/${r.phone}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${icon('whatsapp')}Hatırlat</a>` : ''}</li>`; })}</ul></div>`)
+    : h`<p class="muted tm-none">Bugün ve önümüzdeki iki gün için ekip atanmış çekim yok.</p>`}</section>`;
+}
+function gearListsPage(c, { lists, csrf, flash: f, demoAdmin }) {
+  const body = h`<div class="container tm"><a class="back-link" href="/admin/ekip#ekipman">${icon('left')}Ekip</a><h1 class="page-title">Ekipman listeleri</h1>
+    <p class="muted">Her satıra bir ekipman yazın. Personel, çekimdeki görevine göre bu listeyi görür.</p>${admin.flashBlock(f)}
+    <form method="post" action="/admin/ekip/ekipman" class="tm-gl"><input type="hidden" name="csrf" value="${csrf}">
+      ${Object.entries(lists).map(([k, l], i) => h`<label class="tmk-box"><b>${k}</b><textarea class="input" name="l${i}" rows="9" maxlength="2500">${l.join('\n')}</textarea></label>`)}
+      <button class="btn btn--primary" type="submit">Kaydet</button></form></div>`;
+  return panelLayout(c, { title: 'Ekipman listeleri', csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body });
+}
 // Kişinin kartında: mesai saati ve son günler
 function sessionCard(member, days, csrf, today) {
   if (!member.access_token) return '';
@@ -80,7 +101,7 @@ function sessionCard(member, days, csrf, today) {
   </section>`;
 }
 
-function gridPage(c, { sessions = '', people, week, year, years, today, csrf, flash: f, demoAdmin }) {
+function gridPage(c, { sessions = '', gear = '', people, week, year, years, today, csrf, flash: f, demoAdmin }) {
   const days = Array.from({ length: 7 }, (_, i) => addD(week.start, i));
   const body = h`
   <div class="container tm" data-tm>
@@ -88,6 +109,7 @@ function gridPage(c, { sessions = '', people, week, year, years, today, csrf, fl
       <div class="tm-acts">${seasonSelect(years, year, '/admin/ekip')}<a class="btn btn--primary btn--sm" href="/admin/ekip?yeni=1">${icon('plus')}Personel ekle</a></div></div>
     ${admin.flashBlock(f)}
     ${sessions}
+    ${gear}
     ${people.length ? h`<div class="tm-g">${people.map((p) => h`
       <a class="tm-c${p.m.active ? '' : ' is-off'}" href="/admin/ekip/${p.m.id}${String(year) !== today.slice(0, 4) ? `?sezon=${year}` : ''}">
         <div class="tm-t"><span class="tm-av" aria-hidden="true">${admin.initials(p.m.name)}</span><div><b>${p.m.name}</b><span>${p.m.role || 'Personel'}${p.m.active ? '' : ' · pasif'}</span></div>
@@ -194,4 +216,4 @@ function cardPage(c, { sessions = '', member, acc, year, years, today, csrf, fla
   return panelLayout(c, { title: `${member.name} · Ekip`, csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=2', '/js/admin.js?v=9'] });
 }
 
-module.exports = { sessionBox, sessionCard, gridPage, cardPage, season, strip, mondayOf, addD };
+module.exports = { gearBox, gearListsPage, sessionBox, sessionCard, gridPage, cardPage, season, strip, mondayOf, addD };
