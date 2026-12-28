@@ -159,6 +159,7 @@ function listRows() {
   const rows = [];
   for (const c of db.listCouples()) {
     const o = byCouple.get(c.id) || null;
+    if (c.album_done_at && !(o && o.state)) continue; // albümü teslim edilmiş, sipariş formu hiç gönderilmemiş
     // Kaydı olmayan eski işler (teslim edilmiş ya da tasarımı 90 günden eski) listeyi doldurmasın
     if (!o && (c.album_design_state !== 'onaylandi' || c.delivered_at || !c.album_design_at || c.album_design_at.slice(0, 10) < addDays(today(), -90))) continue;
     rows.push({ couple: c, order: o, st: orders.stage(o, c) });

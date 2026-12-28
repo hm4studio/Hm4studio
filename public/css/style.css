@@ -4853,3 +4853,13 @@ html.cmp-open{overflow:hidden}
 .dz-diz__l button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line,#d9d3c6);background:#fff;font-size:1.4rem;line-height:1;cursor:pointer;color:inherit}.dz-diz__l button:disabled{opacity:.35;cursor:default}
 .dz-diz__per{padding:12px 14px;background:#f1ece1;border-radius:10px;margin-bottom:10px!important}.dz-diz .check{margin-top:14px}.dz-diz__warn{margin-top:12px!important;font-size:.9rem}
 .dz-diz [hidden]{display:none!important}
+
+/* Albümler: sekmeler, teslim ve temizleme */
+.al-tabs{max-width:100%;overflow-x:auto;scrollbar-width:none;margin:0 0 14px}.al-tabs button{border:0;background:none;font:inherit;font-size:.92rem;padding:9px 18px;border-radius:999px;color:var(--pencil);cursor:pointer;white-space:nowrap}
+.al-tabs button b{margin-left:7px;font-weight:600}.al-tabs button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.al-tools [hidden]{display:none!important}.al-badge--geldi{color:#8a5a12}
+.al-acts{display:flex;gap:6px;align-items:center;margin-top:12px}.al-acts .btn{width:auto}
+.al-clean{width:min(520px,94vw)}.al-clean__o{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--rule);background:#fff;border-radius:10px;padding:14px;margin-top:12px;cursor:pointer}
+.al-clean__o:has(:checked){border-color:var(--navy);box-shadow:0 0 0 1px var(--navy)}.al-clean__o input{margin-top:4px}.al-clean__o span{flex:1}.al-clean__o em{float:right;font-style:normal;font-size:.86rem;color:var(--pencil)}.al-clean__o small{display:block;margin-top:4px;font-size:.84rem;line-height:1.45;color:var(--pencil)}
+.al-clean__w{margin-top:12px!important;padding:10px 12px;border-radius:8px;background:#fbf1de;font-size:.86rem}
+@media (max-width:480px){.al-tabs button{padding:9px 13px;font-size:.86rem}}

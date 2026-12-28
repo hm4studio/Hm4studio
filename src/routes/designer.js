@@ -13,6 +13,7 @@ const { requireAdmin, checkCsrf, toId } = require('./guards');
 const views = require('../views/designer');
 const editorView = require('../views/editor');
 const ps = require('../photoshop');
+const temizlik = require('../temizlik');
 const media = require('../media');
 const exif = require('../exif');
 const path = require('node:path');
@@ -208,6 +209,37 @@ function register(router) {
   });
   registerExtra(router, coupleOr404);
   registerProjects(router);
+  // Albümler › Teslim edildi / geri al / temizle
+  const albumApi = async (req) => {
+    if (req.session?.kind !== 'admin') throw new HttpError(401, 'Oturum gerekli');
+    checkCsrf(req);
+    const b = await readJson(req) || {};
+    const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(Number))].filter((n) => Number.isInteger(n) && n > 0).slice(0, 200);
+    const list = ids.map((id) => db.getCouple(id)).filter(Boolean);
+    if (!list.length) throw new HttpError(400, 'Albüm seçilmedi.');
+    return { b, list };
+  };
+  router.post('/admin/album/teslim', async (req, res) => {
+    const { b, list } = await albumApi(req);
+    list.forEach((c) => db.setAlbumDone(c.id, b.on !== false));
+    json(res, { ok: true, n: list.length });
+  });
+  router.post('/admin/album/alan', async (req, res) => {
+    const { list } = await albumApi(req);
+    json(res, { ok: true, list: list.map((c) => ({ id: c.id, name: c.name, ...temizlik.info(c) })) });
+  });
+  router.post('/admin/album/temizle', async (req, res) => {
+    const { b, list } = await albumApi(req);
+    if (list.some((c) => !c.album_done_at)) throw new HttpError(409, 'Yalnızca teslim edilen albümler temizlenebilir.');
+    if (!config.demoMode && !(b.sifre && require('../auth').verifyPassword(String(b.sifre), db.adminHash(req.session.userId)))) {
+      await new Promise((r) => { setTimeout(r, 800); });
+      throw new HttpError(403, 'Admin şifresi yanlış; hiçbir şey silinmedi.');
+    }
+    if (!['hafif', 'hepsi'].includes(b.ne)) throw new HttpError(400, 'Neyin silineceğini seçin.');
+    let freed = 0;
+    for (const c of list) freed += b.ne === 'hepsi' ? temizlik.full(c) : temizlik.light(c);
+    json(res, { ok: true, n: list.length, freed });
+  });
   router.post('/admin/album/varsayilan', async (req, res) => {
     if (req.session?.kind !== 'admin') throw new HttpError(401, 'Oturum gerekli');
     checkCsrf(req);
@@ -260,7 +292,8 @@ function draftInfo(d) {
   return { leaves: pages.length, planned, sheet: d && Number.isInteger(d.sheet) ? d.sheet + 1 : 1, size, cover: (first.length > 1 ? first : pages.flat()).slice(0, 2) };
 }
 function coupleStatus(c, info) {
-  if (c.arrived_at) return ['tamam', 'Tamamlandı'];
+  if (c.album_done_at) return ['tamam', 'Teslim edildi'];
+  if (c.arrived_at) return ['geldi', 'Albüm geldi'];
   if (c.lab_at) return ['baski', 'Baskıda'];
   if (c.album_design_state === 'onaylandi') return ['ok', 'Onaylandı'];
   if (c.album_design_state === 'degisiklik') return ['duz', 'Düzeltme istendi'];
@@ -271,18 +304,19 @@ function coupleStatus(c, info) {
 function albumItems() {
   const items = [];
   for (const c of db.listAlbumCouples()) {
+    if (c.album_done_at && !c.photo_n) continue; // dosyaları tamamen silinmiş: iş listesinde yeri yok
     const d = parseDraft(c.album_draft), info = draftInfo(d);
     const [st, label] = coupleStatus(c, info);
     const note = st === 'duz' ? (c.change_pages ? `${c.change_pages} yaprakta not var` : 'Çift değişiklik istedi')
       : st === 'onay' ? 'Çiftin incelemesinde' : st === 'ok' ? 'Baskıya hazır' : st === 'baski' ? 'Tedarikçide'
-      : st === 'tamam' ? 'Albüm geldi' : st === 'yarim' ? `Kaldığınız yaprak: ${info.sheet}`
+      : st === 'geldi' ? 'Teslimi bekliyor' : st === 'tamam' ? 'Müşteride' : st === 'yarim' ? `Kaldığınız yaprak: ${info.sheet}`
       : c.fav_count ? `${c.fav_count} fotoğraf seçildi` : `${c.edited_count} düzenlenmiş fotoğraf`;
     const ch = parseDraft(c.album_choice);
     items.push({
       kind: 'cift', id: c.id, name: c.name, ref: c.ref_no || '', href: `/admin/album?cift=${c.id}`,
       choice: ch && ch.model ? [ch.model, ch.renk, ch.boy].filter(Boolean).join(' · ') : '',
       st, label, note, size: info.size || String(c.boyut || ''), leaves: info.leaves, planned: info.planned,
-      at: c.album_draft_at || c.album_design_at || '', cover: info.cover.map((id) => `/m/${id}/thumb`),
+      at: c.album_done_at || c.album_draft_at || c.album_design_at || '', cover: info.cover.map((id) => `/m/${id}/thumb`),
     });
   }
   for (const j of db.listProjects()) {

@@ -18,7 +18,7 @@ function locked(c) {
 }
 // Stüdyo isteyebilir mi: model seçilmemiş ve sipariş hâlâ açık (fotoğraf seçimi bitmemiş olsa da)
 function askable(c, order = db.getOrder(c.id)) {
-  return !(c.album_choice || c.delivered_at || c.archived_at || orderClosed(order)) && hasCatalog();
+  return !(c.album_choice || c.delivered_at || c.archived_at || c.album_done_at || orderClosed(order)) && hasCatalog();
 }
 // Seçmesi beklenen ama seçmemiş çift (fotoğraf seçimi bitti, tasarım başladı ya da stüdyo istedi)
 function missing(c, order = db.getOrder(c.id)) {

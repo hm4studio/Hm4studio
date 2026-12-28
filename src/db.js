@@ -84,6 +84,7 @@ addColumn('couples', 'album_locked', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('couples', 'sel_open', 'INTEGER NOT NULL DEFAULT 0'); // tamamlanan seçimi stüdyo düzenlemeye açtı
 // "Belki" listesi: çiftin karar veremediği kareler (sınıra sayılmaz). Stüdyo çift bazında açar.
 addColumn('couples', 'belki_on', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('couples', 'album_done_at', 'TEXT'); // albüm müşteriye teslim edildi (Albümler › Teslim edilenler)
 addColumn('couples', 'model_ask_at', 'TEXT'); // stüdyo "albüm modelinizi seçin" bildirimi gönderdi
 db.exec(`CREATE TABLE IF NOT EXISTS maybes (
   couple_id INTEGER NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
@@ -920,6 +921,7 @@ module.exports = {
   snoozeCheck: (id, until) => q('UPDATE checks SET snooze_until = ? WHERE id = ?').run(until, id),
   // Albüm siparişi
   firstCouplePhotoId: (coupleId) => (q(`SELECT p.id FROM photos p WHERE p.couple_id = ? ORDER BY EXISTS(SELECT 1 FROM favorites f WHERE f.photo_id = p.id) DESC, (p.kind = 'duzenli') DESC, p.id LIMIT 1`).get(coupleId) || {}).id || null,
+  setAlbumDone: (id, on) => q("UPDATE couples SET album_done_at = CASE WHEN ? THEN datetime('now') ELSE NULL END WHERE id = ?").run(on ? 1 : 0, id),
   setModelAsk: (id) => q('UPDATE couples SET model_ask_at = ? WHERE id = ?').run(new Date().toISOString(), id),
   setAlbumChoice: (id, v) => q('UPDATE couples SET album_choice = ? WHERE id = ?').run(v, id),
   getOrder: (coupleId) => q('SELECT * FROM album_orders WHERE couple_id = ?').get(coupleId) || null,
@@ -945,7 +947,8 @@ module.exports = {
   setDownloadOverride: (id, on) => q('UPDATE couples SET dl_override = ? WHERE id = ?').run(on ? 1 : 0, id),
   setAlbumDraft: (id, json) => q("UPDATE couples SET album_draft = ?, album_draft_at = datetime('now') WHERE id = ?").run(json || null, id),
   // Albümler ekranı: albüm işi olan çiftler (taslak, tasarım durumu, kilitli seçim ya da düzenlenmiş fotoğraf)
-  listAlbumCouples: () => q(`SELECT c.id, c.name, c.ref_no, c.album_choice, c.album_draft, c.album_draft_at, c.album_design_state, c.album_design_at, c.album_locked, c.delivered_at,
+  listAlbumCouples: () => q(`SELECT c.id, c.name, c.ref_no, c.album_choice, c.album_draft, c.album_draft_at, c.album_design_state, c.album_design_at, c.album_locked, c.delivered_at, c.album_done_at,
+      (SELECT COUNT(*) FROM photos p WHERE p.couple_id = c.id) AS photo_n,
       (SELECT COUNT(*) FROM favorites f WHERE f.couple_id = c.id) AS fav_count,
       (SELECT COUNT(*) FROM photos p WHERE p.couple_id = c.id AND p.kind = 'duzenli') AS edited_count,
       (SELECT COUNT(*) FROM album_pages a WHERE a.couple_id = c.id AND a.status = 'degisiklik') AS change_pages,
