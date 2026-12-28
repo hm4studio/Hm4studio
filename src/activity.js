@@ -13,6 +13,7 @@ const EMOJI = { secim: '💛', album: '📖', siparis: '🧾', sozlesme: '✅', 
  */
 function notify(kind, { coupleId = null, title, text, url = '/admin', action = null, tag, telegram = true }) {
   try {
+    if (coupleId && action) db.supersedeActivity({ coupleId, kind, actionLabel: action[0], actionUrl: action[1] });
     db.logActivity({ coupleId, kind, text, url, actionLabel: action ? action[0] : '', actionUrl: action ? action[1] : '' });
   } catch (err) { console.error('Gelişme kaydı:', err.message); }
   try { push.toAdmin({ title, body: text, url, tag }).catch(() => {}); } catch (err) { console.error('Bildirim:', err.message); }

@@ -333,8 +333,44 @@
 })();
 
 // Son gelişmeler: türe göre süz
-document.querySelectorAll('[data-act-f]').forEach((b) => b.addEventListener('click', () => {
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act-f]'); if (!b) return;
   const g = b.dataset.actF;
   document.querySelectorAll('[data-act-f]').forEach((x) => x.classList.toggle('is-on', x === b));
   document.querySelectorAll('.act__row').forEach((r) => { r.hidden = Boolean(g) && r.dataset.grp !== g; });
-}));
+});
+
+// Son gelişmeler: "Tamam" denilen satır kalkar, sıradaki gelir; altta kısa süre "Geri al" durur
+(() => {
+  const box = document.querySelector('[data-act-box]');
+  if (!box) return;
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const post = async (body) => {
+    const r = await fetch('/admin/gelismeler/tamam', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error();
+  };
+  const refresh = async () => {
+    const r = await fetch(window.location.href, { credentials: 'same-origin' });
+    const next = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('[data-act-box]');
+    if (next) box.replaceChildren(...next.childNodes);
+  };
+  let bar = null, t = null;
+  function undo(id) {
+    bar?.remove(); clearTimeout(t);
+    bar = document.createElement('div'); bar.className = 'act__undo'; bar.setAttribute('role', 'status');
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Geri al';
+    b.addEventListener('click', async () => { bar.remove(); try { await post({ id, on: false }); await refresh(); } catch { window.location.reload(); } });
+    bar.append('Listeden kalktı', b); document.body.appendChild(bar); t = setTimeout(() => bar.remove(), 6000);
+  }
+  box.addEventListener('click', async (e) => {
+    const one = e.target.closest('[data-act-done]'), all = e.target.closest('[data-act-all]');
+    if (!one && !all) return;
+    if (all && !window.confirm(`Bekleyen ${all.dataset.n} gelişmenin hepsi tamam olsun mu? “Tümü › Tamamlanan”da durmaya devam ederler.`)) return;
+    (one || all).disabled = true;
+    try {
+      if (all) await post({ upTo: Number(all.dataset.actAll) });
+      else { const id = Number(one.closest('[data-act]').dataset.act), on = one.dataset.actDone === '1'; await post({ id, on }); if (on) undo(id); }
+      await refresh();
+    } catch { window.alert('İşlem yapılamadı. İnterneti kontrol edip tekrar deneyin.'); (one || all).disabled = false; }
+  });
+})();

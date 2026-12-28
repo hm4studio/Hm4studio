@@ -4863,3 +4863,12 @@ html.cmp-open{overflow:hidden}
 .al-clean__o:has(:checked){border-color:var(--navy);box-shadow:0 0 0 1px var(--navy)}.al-clean__o input{margin-top:4px}.al-clean__o span{flex:1}.al-clean__o em{float:right;font-style:normal;font-size:.86rem;color:var(--pencil)}.al-clean__o small{display:block;margin-top:4px;font-size:.84rem;line-height:1.45;color:var(--pencil)}
 .al-clean__w{margin-top:12px!important;padding:10px 12px;border-radius:8px;background:#fbf1de;font-size:.86rem}
 @media (max-width:480px){.al-tabs button{padding:9px 13px;font-size:.86rem}}
+
+/* Son gelişmeler: Tamam */
+.act__hd{margin-left:auto;display:flex;gap:16px;align-items:baseline}.act .ahd .act__hd a{margin-left:0}
+.act__hd button{border:0;background:none;padding:6px 0;font:500 .82rem var(--sans);color:var(--gold-d);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.act__b{display:flex;gap:8px;flex:none}.act__b .btn{width:auto;white-space:nowrap}.act__ok{background:#1f2a3a;color:#fff;border-color:#1f2a3a}.act__ok svg{width:15px;height:15px}.act__ok[data-act-done="0"]{background:none;color:inherit;border-color:#d9d3c6}
+.act__none{display:flex;gap:10px;align-items:center;margin:0;padding:16px;color:var(--pencil);font-size:.9rem}.act__none svg{width:18px;height:18px;color:#2f5d3a}
+.act__undo{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;gap:16px;align-items:center;background:#1f2a3a;color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 12px 32px rgba(20,25,35,.3);font-size:.9rem}
+.act__undo button{border:0;background:none;color:#e6cf9a;font:600 .9rem var(--sans);padding:4px;cursor:pointer}
+@media (max-width:620px){.act__row{flex-wrap:wrap}.act__m{flex-basis:calc(100% - 60px)}.act__b{width:100%;padding-left:48px}}

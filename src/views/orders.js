@@ -137,7 +137,7 @@ function formPage(c, { couple, order, pages, options, csrf, flash: f, demoAdmin 
       </aside>
     </div>
   </div>`;
-  return layout(c, { title: `${couple.name} · albüm siparişi`, csrf, demoAdmin, body: h`${body}${require('./albumcu').labDialog()}`, scripts: ['/js/dashboard.js?v=23', '/js/albumcu.js?v=1'] });
+  return layout(c, { title: `${couple.name} · albüm siparişi`, csrf, demoAdmin, body: h`${body}${require('./albumcu').labDialog()}`, scripts: ['/js/dashboard.js?v=24', '/js/albumcu.js?v=1'] });
 }
 
 function optionsPage(c, { options, csrf, flash: f, demoAdmin }) {
@@ -191,7 +191,7 @@ function doc(c, { couple, order, back }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Albüm siparişi ${orders.orderNo(order)} — ${couple.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=153">
+<link rel="stylesheet" href="/css/style.css?v=154">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -209,7 +209,7 @@ function doc(c, { couple, order, back }) {
   </table>
   <p class="muted">${order.state === 'onaylandi' ? `Çift onayladı: ${trDate(order.approved_at)}` : order.state === 'onay' ? `Çiftin onayına gönderildi: ${trDate(order.sent_at)}` : 'Çift değişiklik istedi.'}${order.lab_at ? ` · Laba gönderildi: ${trDate(order.lab_at)}` : ''}${order.arrived_at ? ` · Geldi: ${trDate(order.arrived_at)}` : ''}</p>
 </main>
-<script src="/js/dashboard.js?v=23" defer></script>
+<script src="/js/dashboard.js?v=24" defer></script>
 </body></html>`);
 }
 

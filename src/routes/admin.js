@@ -101,11 +101,18 @@ function register(router) {
   });
 
   // ── Bugün: yapılacaklar, program, bu ay, çiftler ──
-  router.get('/admin/gelismeler', (req, res) => {
+  router.post('/admin/gelismeler/tamam', async (req, res) => {
+    apiGuard(req);
+    const b = await readJson(req) || {};
+    const n = b.upTo ? db.doneActivityUpTo(toId(b.upTo)) : db.setActivityDone(toId(b.id), b.on !== false);
+    json(res, { ok: true, n, open: db.openActivityCount() });
+  });
+  router.get('/admin/gelismeler', (req, res, { query }) => {
     if (!requireAdmin(req, res)) return;
-    const list = db.listActivity(150);
-    html(res, views.activityPage(getContent(), { list, csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req) }));
-    if (list.length && !demo.isDemoAdmin(req)) db.markActivitySeen(list[0].id);
+    const tab = query.get('tur') === 'tamam' ? 'tamam' : 'acik';
+    const list = db.activityBy(tab, 150);
+    html(res, views.activityPage(getContent(), { list, tab, open: db.openActivityCount(), csrf: req.session.csrf, demoAdmin: demo.isDemoAdmin(req) }));
+    if (tab === 'acik' && list.length && !demo.isDemoAdmin(req)) db.markActivitySeen(list[0].id);
   });
   router.get('/admin', (req, res) => {
     if (!requireAdmin(req, res)) return;
@@ -120,9 +127,9 @@ function register(router) {
     const outbox = require('../outbox').list({ onlyNoPush: wa.autoSend() }); // otomatik gönderimde yalnızca bildirimi kapalı çiftler elle
     const quotes = db.listQuotes().filter((q) => q.status === 'kabul' && !q.couple_id);
     const newLeads = db.listLeads().filter((l) => l.status === 'yeni').length;
-    const activity = db.listActivity(5);
-    const unseenActivity = db.unseenActivity();
-    html(res, views.dashboard(c, { activity, unseenActivity, outbox, selections, quotes, newLeads, reminders: db.openReminders(), prebookings: db.openPrebookings(), signed: db.unseenSignedContracts(), checks: require('../production').dueChecks(), orderPrompts: require('./orders').prompts(), tasks: db.openTasks(), team: db.listTeam().filter((m) => m.active), adminName: (() => { const u = db.getAdmin(req.session.userId)?.username || ''; return /^(admin|yonetici|demo)/i.test(u) || /\d/.test(u) ? '' : u.charAt(0).toLocaleUpperCase('tr-TR') + u.slice(1); })(), disk: require('../reminders').diskUsage(), couples: couplesAll, monthEvents: db.eventsBetween(`${ym}-01`, `${ym}-31`), upcoming: db.eventsBetween(t, addDays(t, 30)), ym, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
+    const activity = db.activityBy('acik', 5);
+    const openActivity = db.openActivityCount();
+    html(res, views.dashboard(c, { activity, openActivity, outbox, selections, quotes, newLeads, reminders: db.openReminders(), prebookings: db.openPrebookings(), signed: db.unseenSignedContracts(), checks: require('../production').dueChecks(), orderPrompts: require('./orders').prompts(), tasks: db.openTasks(), team: db.listTeam().filter((m) => m.active), adminName: (() => { const u = db.getAdmin(req.session.userId)?.username || ''; return /^(admin|yonetici|demo)/i.test(u) || /\d/.test(u) ? '' : u.charAt(0).toLocaleUpperCase('tr-TR') + u.slice(1); })(), disk: require('../reminders').diskUsage(), couples: couplesAll, monthEvents: db.eventsBetween(`${ym}-01`, `${ym}-31`), upcoming: db.eventsBetween(t, addDays(t, 30)), ym, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
     if (activity.length && !demo.isDemoAdmin(req)) db.markActivitySeen(activity[0].id);
   });
 

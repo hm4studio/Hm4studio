@@ -520,6 +520,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS activity (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   seen_at TEXT
 ); CREATE INDEX IF NOT EXISTS activity_created ON activity(created_at);`);
+// "Tamam" denilen gelişme ana sayfadan kalkar. İlk kurulumda geçmişteki kayıtlar (son 5 hariç) tamamlanmış sayılır.
+if (!db.prepare('PRAGMA table_info(activity)').all().some((c) => c.name === 'done_at')) {
+  db.exec(`ALTER TABLE activity ADD COLUMN done_at TEXT;
+    UPDATE activity SET done_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id NOT IN (SELECT id FROM activity ORDER BY id DESC LIMIT 5);`);
+}
 
 const CARD_SQL = `
   SELECT c.*,
@@ -672,6 +677,13 @@ module.exports = {
   logActivity: ({ coupleId = null, kind, text, url = '', actionLabel = '', actionUrl = '' }) =>
     q('INSERT INTO activity(couple_id, kind, text, url, action_label, action_url) VALUES(?, ?, ?, ?, ?, ?)').run(coupleId, kind, text, url, actionLabel, actionUrl),
   listActivity: (limit = 8) => q(`SELECT a.*, c.name AS couple_name FROM activity a LEFT JOIN couples c ON c.id = a.couple_id ORDER BY a.id DESC LIMIT ?`).all(limit),
+  // tab: 'acik' (Tamam denmemiş) | 'tamam'
+  activityBy: (tab, limit) => q(`SELECT a.*, c.name AS couple_name FROM activity a LEFT JOIN couples c ON c.id = a.couple_id WHERE a.done_at IS ${tab === 'tamam' ? 'NOT NULL ORDER BY a.done_at DESC, a.id DESC' : 'NULL ORDER BY a.id DESC'} LIMIT ?`).all(limit),
+  openActivityCount: () => q('SELECT COUNT(*) AS n FROM activity WHERE done_at IS NULL').get().n,
+  setActivityDone: (id, on) => q("UPDATE activity SET done_at = CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END WHERE id = ?").run(on ? 1 : 0, id).changes,
+  doneActivityUpTo: (id) => q("UPDATE activity SET done_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE done_at IS NULL AND id <= ?").run(id).changes,
+  // Aynı çiftin aynı işi yeniden gelirse eskisi listede ikinci kez durmasın
+  supersedeActivity: (o) => q("UPDATE activity SET done_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE done_at IS NULL AND couple_id = ? AND kind = ? AND action_label = ? AND action_url = ?").run(o.coupleId, o.kind, o.actionLabel, o.actionUrl),
   unseenActivity: () => q('SELECT COUNT(*) AS n FROM activity WHERE seen_at IS NULL').get().n,
   markActivitySeen: (upToId) => q("UPDATE activity SET seen_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE seen_at IS NULL AND id <= ?").run(upToId),
   pruneActivity: () => q("DELETE FROM activity WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-180 days')").run(),
