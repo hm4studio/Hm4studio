@@ -508,7 +508,7 @@ function register(router) {
       const offset = Math.max(-104, Math.min(104, Number.parseInt(query.get('hafta'), 10) || 0));
       const start = tv.addD(tv.mondayOf(t), offset * 7);
       const events = db.eventsBetween(start, tv.addD(start, 6)).map((e) => ({ ...e, members: db.eventMembers(e.id) }));
-      return html(res, tv.gridPage(getContent(), { people, week: { start, offset, events }, year, years: seasonYears(accs.flatMap((x) => x.acc.rows), cur), today: t, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
+      return html(res, tv.gridPage(getContent(), { sessions: tv.sessionBox(team, db.staffOnDay(t), t, new Date(Date.now() + 3 * 3600e3).toISOString().slice(11, 16)), people, week: { start, offset, events }, year, years: seasonYears(accs.flatMap((x) => x.acc.rows), cur), today: t, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
     }
     const editId = Number(query.get('duzenle')) || null;
     const member = editId ? db.getMember(editId) : null;
@@ -556,7 +556,18 @@ function register(router) {
     const acc = require('../staff').account(member.id, types);
     const t = today();
     const year = /^\d{4}$/.test(query.get('sezon') || '') ? query.get('sezon') : t.slice(0, 4);
-    html(res, require('../views/team').cardPage(getContent(), { member, acc, year, years: seasonYears(acc.rows, t.slice(0, 4)), today: t, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
+    html(res, require('../views/team').cardPage(getContent(), { sessions: require('../views/team').sessionCard(member, db.staffDays(member.id, 60), req.session.csrf, t), member, acc, year, years: seasonYears(acc.rows, t.slice(0, 4)), today: t, csrf: req.session.csrf, flash: takeFlash(req), demoAdmin: demo.isDemoAdmin(req) }));
+  });
+  router.post('/admin/ekip/:id/mesai', async (req, res, { params }) => {
+    const form = await formGuard(req, res);
+    if (!form) return;
+    const m = db.getMember(toId(params.id));
+    if (!m) throw new HttpError(404, 'Bulunamadı');
+    const at = /^([01]\d|2[0-3]):[0-5]\d$/.test(form.saat || '') ? form.saat : '';
+    const days = [].concat(form.gun || []).map(String).filter((x) => /^[0-6]$/.test(x)).join(',');
+    db.setStaffShift(m.id, at, days);
+    setFlash(req, { message: at ? `${m.name} için mesai ${at} olarak kaydedildi.` : 'Mesai saati kaldırıldı.', type: 'success' });
+    redirect(res, `/admin/ekip/${m.id}#oturum`);
   });
   // Personel paneli: aç / yetki / linki yenile / kapat
   router.post('/admin/ekip/:id/panel', async (req, res, { params }) => {

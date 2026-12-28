@@ -43,13 +43,51 @@ function seasonSelect(years, year, base) {
   return h`<form method="get" action="${base}" class="tm-year"><select name="sezon" aria-label="Sezon" data-autosubmit>${years.map((y) => h`<option value="${y}"${String(y) === String(year) ? raw(' selected') : ''}>${y} sezonu</option>`)}</select><noscript><button class="btn btn--outline btn--sm">Göster</button></noscript></form>`;
 }
 
-function gridPage(c, { people, week, year, years, today, csrf, flash: f, demoAdmin }) {
+// ── Oturum: personel bugün panelini kaçta açtı ──
+const GEC = 5; // dakika: bu kadar gecikme geç sayılmaz
+const dk = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const works = (m, day) => Boolean(m.shift_at) && String(m.shift_days).split(',').includes(String(d0(day).getUTCDay()));
+const lateMin = (m, day, at) => { const g = works(m, day) ? dk(at) - dk(m.shift_at) : 0; return g > GEC ? g : 0; };
+const gecT = (n) => (n >= 60 ? `${Math.floor(n / 60)} sa${n % 60 ? ` ${n % 60} dk` : ''}` : `${n} dk`);
+function sessionBox(team, rows, today, now) {
+  const P = require('../personel');
+  const by = new Map(rows.map((r) => [r.member_id, r]));
+  const list = team.filter((m) => m.active && m.access_token).map((m) => {
+    const r = by.get(m.id), w = works(m, today);
+    if (r) { const g = lateMin(m, today, r.first_at); return { m, cls: g ? 'late' : 'ok', t: r.first_at, s: g ? `${gecT(g)} geç açtı` : w ? 'Zamanında açtı' : 'Açtı', x: r.last_at !== r.first_at ? `son ${r.last_at}` : '', o: g ? 1 : 2 }; }
+    if (!m.shift_at) return { m, cls: 'off', t: '—', s: 'Bugün açmadı', x: 'mesai saati girilmedi', o: 3 };
+    if (!w) return { m, cls: 'off', t: '—', s: 'Bugün izinli', x: '', o: 4 };
+    return dk(now) > dk(m.shift_at) + GEC ? { m, cls: 'no', t: '—', s: 'Henüz açmadı', x: `mesai ${m.shift_at}`, o: 0 } : { m, cls: 'off', t: '—', s: `Mesai ${m.shift_at}`, x: 'henüz başlamadı', o: 2.5 };
+  }).sort((a, b) => a.o - b.o || a.m.name.localeCompare(b.m.name, 'tr'));
+  if (!list.length) return '';
+  list.forEach((x) => { x.on = P.isOnline(x.m.id); if (x.on) x.x = 'çevrimiçi'; });
+  const n = list.filter((x) => x.cls === 'ok' || x.cls === 'late').length, on = list.filter((x) => x.on).length;
+  return h`<section class="tm-w tm-on" aria-labelledby="tm-on-t"><div class="tm-wh"><h2 id="tm-on-t">Bugün oturum açanlar</h2><span class="muted">${on ? h`<b class="tm-on__c">${on} çevrimiçi</b> · ` : ''}${n} / ${list.length} açtı · ${now}</span></div>
+    <ul>${list.map((x) => h`<li class="is-${x.cls}${x.on ? ' is-on' : ''}"><a href="/admin/ekip/${x.m.id}#oturum"><span class="tm-av" aria-hidden="true">${admin.initials(x.m.name)}</span><span class="tm-on__n"><b>${x.m.name}</b><small>${x.m.role || 'Personel'}</small></span><span class="tm-on__s"><b>${x.s}</b><small>${x.x}</small></span><strong>${x.t}</strong></a></li>`)}</ul></section>`;
+}
+// Kişinin kartında: mesai saati ve son günler
+function sessionCard(member, days, csrf, today) {
+  if (!member.access_token) return '';
+  const on = new Set(String(member.shift_days).split(','));
+  const by = new Map(days.map((r) => [r.day, r]));
+  const L = Array.from({ length: 14 }, (_, i) => addD(today, -i)).filter((d) => by.has(d) || (works(member, d) && days.length && d >= days[days.length - 1].day));
+  return h`<section class="tmk-box tmk-ses" id="oturum" aria-labelledby="ses-t"><h2 id="ses-t">Oturum saatleri${require('../personel').isOnline(member.id) ? h` <span class="tm-on__c">· çevrimiçi</span>` : ''}</h2>
+    <form method="post" action="/admin/ekip/${member.id}/mesai" class="tmk-shift"><input type="hidden" name="csrf" value="${csrf}">
+      <label>Mesai başlangıcı<input class="input" type="time" name="saat" value="${member.shift_at}"></label>
+      <fieldset><legend>Çalıştığı günler</legend>${[[1, 'Pt'], [2, 'Sa'], [3, 'Ça'], [4, 'Pe'], [5, 'Cu'], [6, 'Ct'], [0, 'Pz']].map(([k, l]) => h`<label><input type="checkbox" name="gun[]" value="${k}"${on.has(String(k)) ? raw(' checked') : ''}><span>${l}</span></label>`)}</fieldset>
+      <button class="btn btn--outline btn--sm" type="submit">Kaydet</button></form>
+    ${L.length ? h`<ul class="tmk-l">${L.map((d) => { const r = by.get(d), g = r ? lateMin(member, d, r.first_at) : 0; return h`<li class="${g ? 'is-late' : r ? '' : 'is-no'}"><b>${d === today ? 'Bugün' : shortDay(d)}</b><span>${r ? h`ilk açılış <b>${r.first_at}</b>${r.last_at !== r.first_at ? ` · son ${r.last_at}` : ''}` : 'açmadı'}</span><em>${g ? `${gecT(g)} geç` : ''}</em></li>`; })}</ul>` : h`<p class="muted">Kayıt bugünden itibaren tutulur; paneli açınca burada görünür.</p>`}
+  </section>`;
+}
+
+function gridPage(c, { sessions = '', people, week, year, years, today, csrf, flash: f, demoAdmin }) {
   const days = Array.from({ length: 7 }, (_, i) => addD(week.start, i));
   const body = h`
   <div class="container tm" data-tm>
     <div class="tm-h"><div><h1 class="page-title">Ekip</h1><p class="muted">${people.filter((p) => p.m.active).length} kişi · ${year} sezonu</p></div>
       <div class="tm-acts">${seasonSelect(years, year, '/admin/ekip')}<a class="btn btn--primary btn--sm" href="/admin/ekip?yeni=1">${icon('plus')}Personel ekle</a></div></div>
     ${admin.flashBlock(f)}
+    ${sessions}
     ${people.length ? h`<div class="tm-g">${people.map((p) => h`
       <a class="tm-c${p.m.active ? '' : ' is-off'}" href="/admin/ekip/${p.m.id}${String(year) !== today.slice(0, 4) ? `?sezon=${year}` : ''}">
         <div class="tm-t"><span class="tm-av" aria-hidden="true">${admin.initials(p.m.name)}</span><div><b>${p.m.name}</b><span>${p.m.role || 'Personel'}${p.m.active ? '' : ' · pasif'}</span></div>
@@ -68,7 +106,7 @@ function gridPage(c, { people, week, year, years, today, csrf, flash: f, demoAdm
       ${week.events.length ? '' : h`<p class="muted tm-none">Bu hafta çekim yok.</p>`}
     </section>
   </div>`;
-  return panelLayout(c, { title: 'Ekip', csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=1'] });
+  return panelLayout(c, { title: 'Ekip', csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=2'] });
 }
 
 // Personel paneli: giriş linki ve yetkiler
@@ -100,7 +138,7 @@ function panelBox(member, csrf) {
 }
 
 // Kişinin kartı: sezon özeti, çekim günleri, liste, türler
-function cardPage(c, { member, acc, year, years, today, csrf, flash: f, demoAdmin }) {
+function cardPage(c, { sessions = '', member, acc, year, years, today, csrf, flash: f, demoAdmin }) {
   const s = season(acc, year, today);
   const busy = new Map();
   for (const r of acc.rows) if (r.event_date) busy.set(r.event_date, [...(busy.get(r.event_date) || []), r]);
@@ -130,6 +168,7 @@ function cardPage(c, { member, acc, year, years, today, csrf, flash: f, demoAdmi
         ${member.notes ? h`<p class="tmk-notes">${member.notes}</p>` : ''}</div>
       <div class="tm-acts">${member.phone ? h`<a class="btn btn--wa btn--sm" href="https://wa.me/${member.phone}" target="_blank" rel="noopener">${icon('whatsapp')}WhatsApp</a>` : ''}<a class="btn btn--outline btn--sm" href="/admin/ekip?duzenle=${member.id}">Düzenle</a></div></div>
     ${admin.flashBlock(f)}
+    ${sessions}
     ${panelBox(member, csrf)}
     <div class="tm-seg"><nav class="ac-chips" aria-label="Personel"><a href="/admin/ekip/${member.id}${qs}" aria-current="page">Kart</a><a href="/admin/ekip/${member.id}/hesap">Hesap${acc.balance > 0 ? h` <b class="tm-due">${tl(acc.balance)}</b>` : ''}</a></nav>${seasonSelect(years, year, `/admin/ekip/${member.id}`)}</div>
     <div class="ac-k ac-k--4 tm-k">
@@ -152,7 +191,7 @@ function cardPage(c, { member, acc, year, years, today, csrf, flash: f, demoAdmi
       </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: `${member.name} · Ekip`, csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=1', '/js/admin.js?v=9'] });
+  return panelLayout(c, { title: `${member.name} · Ekip`, csrf, nav: admin.adminNav('team', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('team', demoAdmin), body, scripts: ['/js/ekip.js?v=2', '/js/admin.js?v=9'] });
 }
 
-module.exports = { gridPage, cardPage, season, strip, mondayOf, addD };
+module.exports = { sessionBox, sessionCard, gridPage, cardPage, season, strip, mondayOf, addD };

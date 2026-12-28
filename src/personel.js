@@ -92,4 +92,9 @@ function push(memberId, title, body, url = '/personel') {
   try { require('./push').notify('staff', memberId, { title, body, url }); } catch { /* bildirim yoksa sorun değil */ }
 }
 
-module.exports = { PERMS, TEMPLATES, DUTIES, permsOf, newToken, link, ensure, start, end, session, checkCsrf, flashItems, itemsOf, push };
+// Çevrimiçi: panel ekranda açıkken dakikada bir haber gelir; 2,5 dakika haber gelmezse çevrimdışı sayılır (yalnızca bellekte tutulur)
+const alive = new Map();
+const setOnline = (id, on = true) => { if (on) alive.set(id, Date.now()); else alive.delete(id); };
+const isOnline = (id) => Date.now() - (alive.get(id) || 0) < 150e3;
+
+module.exports = { setOnline, isOnline, PERMS, TEMPLATES, DUTIES, permsOf, newToken, link, ensure, start, end, session, checkCsrf, flashItems, itemsOf, push };

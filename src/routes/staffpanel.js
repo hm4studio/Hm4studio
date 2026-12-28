@@ -6,7 +6,7 @@ const staff = require('../staff');
 const isler = require('../isler');
 const views = require('../views/staffpanel');
 const { getContent } = require('../content');
-const { html, redirect, readForm, HttpError } = require('../http');
+const { html, json, redirect, readForm, HttpError } = require('../http');
 
 const today = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
 const clean = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -19,8 +19,10 @@ function register(router) {
   const need = (req, res, perm) => {
     const me = P.session(req);
     if (!me) { redirect(res, '/personel/giris'); return null; }
+    P.setOnline(me.id);
     if (perm && !me.can[perm]) throw new HttpError(403, 'Bu bölüm için yetkiniz yok.');
-    if (Date.now() - (seen.get(me.id) || 0) > 5 * 60e3) { seen.set(me.id, Date.now()); db.touchStaff(me.id); }
+    const last = seen.get(me.id) || 0, dayOf = (t) => new Date(t + 3 * 3600e3).toISOString().slice(0, 10);
+    if (Date.now() - last > 5 * 60e3 || dayOf(last) !== dayOf(Date.now())) { seen.set(me.id, Date.now()); db.touchStaff(me.id); }
     return me;
   };
   const ctx = (me) => {
@@ -53,9 +55,19 @@ function register(router) {
     const x = await post(req, res);
     if (!x) return;
     P.end(req, res);
+    P.setOnline(x.me.id, false);
     redirect(res, '/personel/giris');
   });
 
+  // Uygulama arka plandan öne gelince (sayfa yenilenmeden) günün açılışı yine sayılsın
+  router.post('/personel/acik', (req, res) => {
+    const me = P.session(req);
+    if (!me) return json(res, { ok: false }, 401);
+    P.checkCsrf(me, req.headers['x-csrf-token']);
+    if (req.headers['x-durum'] === 'kapali') { P.setOnline(me.id, false); return json(res, { ok: true }); }
+    need(req, res);
+    json(res, { ok: true });
+  });
   router.get('/personel', (req, res) => {
     const me = need(req, res);
     if (!me) return;

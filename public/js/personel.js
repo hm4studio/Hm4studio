@@ -1,5 +1,11 @@
 // Personel paneli: çift arama, takvimde tarihe gitme
 (() => {
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  // Panel ekrandayken "çevrimiçi" haberi: dakikada bir ve öne gelince; arkaya gidince çevrimdışı
+  const haber = (durum) => { if (csrf) fetch('/personel/acik', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'X-CSRF-Token': csrf, 'X-Durum': durum } }).catch(() => {}); };
+  document.addEventListener('visibilitychange', () => haber(document.hidden ? 'kapali' : 'acik'));
+  setTimeout(() => { if (!document.hidden) haber('acik'); }, 2500); // sayfa geçişinde önceki sayfanın "kapalı" haberini düzeltir
+  setInterval(() => { if (!document.hidden) haber('acik'); }, 60e3);
   const f = document.querySelector('[data-filter]');
   if (f) f.addEventListener('input', () => {
     const q = f.value.toLocaleLowerCase('tr-TR').trim();

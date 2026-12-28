@@ -570,6 +570,14 @@ addColumn('team', 'access_token', 'TEXT');
 addColumn('team', 'access_role', "TEXT NOT NULL DEFAULT 'cekim'");
 addColumn('team', 'perms', 'TEXT');
 addColumn('team', 'last_seen', 'TEXT');
+addColumn('team', 'shift_at', "TEXT NOT NULL DEFAULT ''");   // mesai başlangıcı (09:00); boşsa geç kalma hesaplanmaz
+addColumn('team', 'shift_days', "TEXT NOT NULL DEFAULT '1,2,3,4,5,6'"); // çalışma günleri (0 pazar … 6 cumartesi)
+// Personelin panelini açtığı günler: günün ilk ve son açılışı (Türkiye saati), 180 gün saklanır
+db.exec(`CREATE TABLE IF NOT EXISTS staff_days (
+  member_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+  day TEXT NOT NULL, first_at TEXT NOT NULL, last_at TEXT NOT NULL,
+  PRIMARY KEY (member_id, day)
+)`);
 addColumn('event_team', 'duty', "TEXT NOT NULL DEFAULT ''");
 addColumn('event_team', 'claimed_at', 'TEXT');
 db.exec(`
@@ -798,7 +806,16 @@ module.exports = {
   getStaffSession: (idHash) => q('SELECT s.* FROM staff_sessions s JOIN team t ON t.id = s.member_id WHERE s.id_hash = ? AND s.expires_at > ? AND t.active = 1').get(idHash, Date.now()) || null,
   dropStaffSession: (idHash) => q('DELETE FROM staff_sessions WHERE id_hash = ?').run(idHash),
   dropStaffSessions: (memberId) => { q('DELETE FROM staff_sessions WHERE member_id = ?').run(memberId); q("DELETE FROM push_subs WHERE kind = 'staff' AND user_id = ?").run(memberId); },
-  touchStaff: (id) => q("UPDATE team SET last_seen = datetime('now') WHERE id = ?").run(id),
+  touchStaff: (id) => {
+    q("UPDATE team SET last_seen = datetime('now') WHERE id = ?").run(id);
+    const n = new Date(Date.now() + 3 * 3600e3).toISOString(), day = n.slice(0, 10), at = n.slice(11, 16);
+    const isNew = !q('SELECT 1 FROM staff_days WHERE member_id = ? AND day = ?').get(id, day);
+    q('INSERT INTO staff_days(member_id, day, first_at, last_at) VALUES(?, ?, ?, ?) ON CONFLICT(member_id, day) DO UPDATE SET last_at = excluded.last_at').run(id, day, at, at);
+    if (isNew) q("DELETE FROM staff_days WHERE day < date('now', '-180 days')").run();
+  },
+  staffDays: (id, limit = 30) => q('SELECT * FROM staff_days WHERE member_id = ? ORDER BY day DESC LIMIT ?').all(id, limit),
+  staffOnDay: (day) => q('SELECT * FROM staff_days WHERE day = ?').all(day),
+  setStaffShift: (id, at, days) => q('UPDATE team SET shift_at = ?, shift_days = ? WHERE id = ?').run(at, days, id),
   // Personelin göreceği çekimler: hiçbir para alanı seçilmez
   staffEvents: (memberId = null) => q(`SELECT e.id, e.couple_id, e.event_type, e.event_date, e.start_time, e.city, e.venue, e.package, e.team, e.flex, c.name AS couple_name
       ${memberId ? ', x.duty, x.done_at, x.claimed_at' : ''} FROM events e JOIN couples c ON c.id = e.couple_id ${memberId ? 'JOIN event_team x ON x.event_id = e.id AND x.member_id = ?' : ''}

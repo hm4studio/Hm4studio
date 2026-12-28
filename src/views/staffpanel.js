@@ -33,9 +33,9 @@ function shell(c, ctx, { page, title, sub = '', body }) {
     <header class="stf-head"><h1 class="page-title">${title}</h1>${sub ? h`<p class="muted">${sub}</p>` : ''}</header>
     ${f ? flash(f.message, f.type) : ''}
     ${body}
-    <form method="post" action="/personel/cikis" class="stf-out">${csrfF(me)}<button type="submit" class="btn btn--text btn--sm">${icon('logout')}Çıkış</button></form>
+    <form method="post" action="/personel/cikis" class="stf-out">${csrfF(me)}<button type="submit" class="btn btn--text btn--sm">${icon('logout')}Çıkış</button><p class="stf-info">Paneli açtığın saatler ve çevrimiçi olduğun stüdyo tarafından görülür.</p></form>
   </div>`;
-  return panelLayout(c, { title, csrf: me.csrf, nav, body: content, tabs, home: '/personel', scripts: ['/js/personel.js?v=1'] });
+  return panelLayout(c, { title, csrf: me.csrf, nav, body: content, tabs, home: '/personel', scripts: ['/js/personel.js?v=2'] });
 }
 
 const empty = (text) => h`<p class="stf-empty">${text}</p>`;
