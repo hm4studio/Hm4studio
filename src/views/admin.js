@@ -149,8 +149,23 @@ function monthCalendar(monthEvents, ym, base = '/admin/takvim', pre = [], counts
   </section>`;
 }
 
+// Kapora hatırlatmasını çifte iletme düğmesi: bildirimi açıksa telefonuna gider, değilse hazır WhatsApp mesajı açılır
+function kaporaActs(couple, csrf, back = '') {
+  const kapora = require('../kapora');
+  const url = `/admin/ciftler/${couple.id}/kapora-hatirlat`, push = kapora.hasPush(couple), href = kapora.waHref(couple);
+  const sent = couple.deposit_ask_at ? new Date(couple.deposit_ask_at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  const label = sent ? 'Tekrar hatırlat' : 'Çifte hatırlat';
+  return h`<div class="kapact" data-sectir>
+    ${!push && href ? h`<a class="btn btn--primary btn--sm" href="${href}" target="_blank" rel="noopener" data-sectir-wa="${url}">${icon('whatsapp')}${label}</a>`
+    : h`<form method="post" action="${url}">${csrfField(csrf)}<input type="hidden" name="back" value="${back}"><button class="btn btn--primary btn--sm" type="submit">${icon('bell')}${label}</button></form>`}
+    ${push && href ? h`<a class="btn btn--outline btn--sm" href="${href}" target="_blank" rel="noopener" data-sectir-wa="${url}">${icon('whatsapp')}WhatsApp</a>` : ''}
+    <small data-sectir-st>${sent ? h`${icon('check')}Çifte iletildi: ${sent}` : push ? 'Paneline ve telefonuna gider' : href ? 'Hazır WhatsApp mesajı açılır, paneline de düşer' : 'Paneline düşer'}</small>
+  </div>`;
+}
+const withoutDup = (r) => (r.person && !r.title.toLocaleLowerCase('tr-TR').includes(r.person.toLocaleLowerCase('tr-TR')) ? r.person : '');
+
 // Program: önümüzdeki 7 gün (bugün dahil), gün gün
-function programBlock(c, upcoming, tomorrowDue, reminders = []) {
+function programBlock(c, upcoming, tomorrowDue, reminders = [], csrf = '') {
   const t = today();
   const tm = addDays(t, 1);
   const end = addDays(t, 6);
@@ -158,10 +173,11 @@ function programBlock(c, upcoming, tomorrowDue, reminders = []) {
   const rems = reminders.filter((r) => r.due_date > t && r.due_date <= end); // bugünküler Yapılacaklar'da
   const later = reminders.filter((r) => r.due_date > end);
   const days = [...new Set([...list.map((e) => e.event_date), ...rems.map((r) => r.due_date)])].sort();
-  const rem = (r) => h`
-    <li class="prog__rem">
-      <a href="/admin/hatirlatma/${r.id}">${icon('bell')}<span class="prog__time">${r.due_time || 'Gün içinde'}</span>${r.title}${r.person ? h` <span class="muted">· ${r.person}</span>` : ''}</a>
-    </li>`;
+  const rem = (r) => { const kc = require('../kapora').ofReminder(r); return h`
+    <li class="prog__rem${kc ? ' has-act' : ''}">
+      <a href="/admin/hatirlatma/${r.id}">${icon('bell')}<span class="prog__time">${r.due_time || 'Gün içinde'}</span>${r.title}${withoutDup(r) ? h` <span class="muted">· ${r.person}</span>` : ''}</a>
+      ${kc ? kaporaActs(kc, csrf, 'bugun') : ''}
+    </li>`; };
   const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
   const shoot = (e) => h`
     <li class="prog__shoot">
@@ -378,9 +394,10 @@ function todoList(c, { couples, outbox, selections, quotes, newLeads, reminders 
   const t = today();
   const hmNow = require('../reminders').nowHm();
   for (const r of reminders.filter((x) => x.due_date < t || (x.due_date === t && x.due_time && x.due_time <= hmNow))) {
+    const kc = require('../kapora').ofReminder(r);
     rows.push({ grp: 'hatirlatma', level: 0, past: true, tag: 'Hatırlatma', name: r.title, href: `/admin/hatirlatma/${r.id}`,
       text: [r.due_date < t ? `${formatDate(r.due_date)} (geçti)` : `Bugün ${r.due_time} (geçti)`, r.person, r.couple_name, r.note].filter(Boolean).join(' · '),
-      actions: h`${r.phone ? h`<a class="btn btn--text btn--sm" href="https://wa.me/${r.phone}" target="_blank" rel="noopener" aria-label="WhatsApp">${icon('whatsapp')}</a><a class="btn btn--text btn--sm" href="tel:+${r.phone}" aria-label="Ara">${icon('phone')}</a>` : ''}
+      actions: h`${kc ? kaporaActs(kc, csrf, 'bugun') : r.phone ? h`<a class="btn btn--text btn--sm" href="https://wa.me/${r.phone}" target="_blank" rel="noopener" aria-label="WhatsApp">${icon('whatsapp')}</a><a class="btn btn--text btn--sm" href="tel:+${r.phone}" aria-label="Ara">${icon('phone')}</a>` : ''}
         <form method="post" action="/admin/hatirlatma/${r.id}/ertele" class="inline-form">${csrfField(csrf)}<button class="btn btn--text btn--sm" type="submit" title="Yarına ertele">Yarın</button></form>
         <form method="post" action="/admin/hatirlatma/${r.id}/tamam" class="inline-form">${csrfField(csrf)}<button class="btn btn--primary btn--sm" type="submit">${icon('check')}Tamam</button></form>` });
   }
@@ -461,7 +478,7 @@ function remNotice(list, csrf) {
     <ul class="remnote__list">${list.map((r) => h`<li${r.due_time ? raw(` data-until="${r.due_time}"`) : ''}>
       <a class="remnote__m" href="/admin/hatirlatma/${r.id}"><b>${r.due_time || 'Gün içi'}</b><span><strong>${r.title}</strong>${[r.person, r.couple_name, r.note].filter(Boolean).length ? h`<em>${[r.person, r.couple_name, r.note].filter(Boolean).join(' · ')}</em>` : ''}</span></a>
       <span class="remnote__a">${r.phone ? h`<a class="remnote__ib" href="https://wa.me/${r.phone}" target="_blank" rel="noopener" aria-label="WhatsApp">${icon('whatsapp')}</a><a class="remnote__ib" href="tel:+${r.phone}" aria-label="Ara">${icon('phone')}</a>` : ''}
-        <form method="post" action="/admin/hatirlatma/${r.id}/tamam" class="inline-form">${csrfField(csrf)}<button class="remnote__ok" type="submit" aria-label="Tamam, yapıldı" title="Tamam">${icon('check')}</button></form></span></li>`)}</ul>
+        <form method="post" action="/admin/hatirlatma/${r.id}/tamam" class="inline-form">${csrfField(csrf)}<button class="remnote__ok" type="submit" aria-label="Tamam, yapıldı" title="Tamam">${icon('check')}</button></form></span>${(() => { const kc = require('../kapora').ofReminder(r); return kc ? kaporaActs(kc, csrf, 'bugun') : ''; })()}</li>`)}</ul>
   </section>`;
 }
 
@@ -645,7 +662,7 @@ function dashboard(c, { activity = [], openActivity = 0, outbox = [], selections
         </div>`)}</section>` : ''}
     </section>
     <section class="acol aprog">
-      ${programBlock(c, upcoming, tomorrowDue, reminders)}
+      ${programBlock(c, upcoming, tomorrowDue, reminders, csrf)}
     </section>
     </div>
 
@@ -703,7 +720,7 @@ function dashboard(c, { activity = [], openActivity = 0, outbox = [], selections
     ${prebookings.length ? prebookBlock(prebookings) : ''}
 
   </div>`;
-  return panelLayout(c, { title: 'Bugün', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=24', '/js/outbox.js?v=5'] });
+  return panelLayout(c, { title: 'Bugün', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/sectir.js?v=1', '/js/dashboard.js?v=24', '/js/outbox.js?v=5'] });
 }
 
 // Bir etkinlik bloğu (formda tekrar eder; JS "Tarih ekle" ile kopyalar)
@@ -1065,6 +1082,7 @@ function paymentsSection(c, k, payments, csrf) {
     </div>
     ${k.deposit_promise > 0 ? h`<div class="dep-promise${k.deposit_promise_on < today() ? ' is-late' : ''}">
       <p>${icon('clock')}<span><strong>Kapora sözü: ${tl(k.deposit_promise)}</strong> · ${k.deposit_promise_on < today() ? `${formatDate(k.deposit_promise_on)} geçti` : k.deposit_promise_on === today() ? 'bugün' : formatDate(k.deposit_promise_on)}</span></p>
+      ${kaporaActs(k, csrf)}
       <div class="dep-promise__acts">
         <form method="post" action="${base}/kapora-alindi" class="inline-form">${csrfField(csrf)}<button class="btn btn--primary btn--sm" type="submit">${icon('check')}Kapora alındı</button></form>
         <form method="post" action="${base}/kapora-soz" class="dep-promise__move">${csrfField(csrf)}<input type="hidden" name="amount" value="${k.deposit_promise}"><label class="sr-only" for="dp-on">Yeni tarih</label><input id="dp-on" type="date" name="on" value="${k.deposit_promise_on}"><button class="btn btn--outline btn--sm" type="submit">Tarihi değiştir</button></form>
@@ -1100,7 +1118,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=157">
+<link rel="stylesheet" href="/css/style.css?v=158">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1286,7 +1304,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=157"></head>
+  <link rel="stylesheet" href="/css/style.css?v=158"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -2131,6 +2149,7 @@ const MESSAGE_INFO = [
   ['sozlesme', 'Sözleşme onaya sunuldu', 'Sözleşme çifte gönderilince.', ['ad', 'link']],
   ['gorevYarin', 'Yarınki görevler (ekip)', 'Akşam, görev verilen kişiye ertesi günün listesi.', ['ad', 'liste']],
   ['gorevYeni', 'Yeni görev (ekip)', 'Görevler sayfasında birine görev verilince ona gider.', ['ad', 'gorev', 'tarih']],
+  ['kaporaGun', 'Kapora günü (elle)', 'Hatırlatmadaki “Çifte hatırlat” düğmesinin mesajı.', ['ad', 'tutar', 'gun']],
   ['kapora', 'Kapora hatırlatma', 'Kapora sözü verilen gün; kibar ödeme hatırlatması.', ['ad', 'tutar', 'tarih']],
   ['sozlesmeOnay', 'Sözleşme onaylandı', 'Çift sözleşmeyi onaylayınca; teşekkür ve bilgi mesajı.', ['ad', 'link']],
   ['plan', 'Çekim planı hatırlatması', 'Çekimden 3 gün önce, gün planı doldurulmadıysa.', ['ad', 'gun', 'link']],

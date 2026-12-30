@@ -1696,6 +1696,20 @@ function register(router) {
     }
     redirect(res, `/admin/ciftler/${c.id}#odeme`);
   });
+  // Kapora hatırlatmasını çifte gönder (paneli + telefon bildirimi; WhatsApp metni sayfadaki düğmeyle açılır)
+  router.post('/admin/ciftler/:id/kapora-hatirlat', async (req, res, { params }) => {
+    if (!requireAdmin(req, res)) return;
+    const wantsJson = String(req.headers.accept || '').includes('application/json');
+    const form = wantsJson ? {} : await readForm(req);
+    checkCsrf(req, wantsJson ? undefined : form.csrf);
+    const c = getCoupleOr404(params.id);
+    const kapora = require('../kapora');
+    if (!kapora.active(c)) throw new HttpError(409, 'Bu çiftin bekleyen kapora sözü yok.');
+    const pushed = kapora.send(c);
+    if (wantsJson) return json(res, { ok: true });
+    setFlash(req, { message: pushed ? `Kapora hatırlatması ${c.name} çiftinin paneline ve telefonuna gönderildi.` : `Kapora hatırlatması ${c.name} çiftinin paneline düştü. Telefon bildirimi kapalı, panelini açınca görür.`, type: 'success' });
+    redirect(res, form.back === 'bugun' ? '/admin' : `/admin/ciftler/${c.id}#odeme`);
+  });
   router.post('/admin/ciftler/:id/kapora-soz', async (req, res, { params }) => {
     const form = await formGuard(req, res);
     if (!form) return;

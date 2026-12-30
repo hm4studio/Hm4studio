@@ -85,6 +85,7 @@ addColumn('couples', 'sel_open', 'INTEGER NOT NULL DEFAULT 0'); // tamamlanan se
 // "Belki" listesi: çiftin karar veremediği kareler (sınıra sayılmaz). Stüdyo çift bazında açar.
 addColumn('couples', 'belki_on', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('couples', 'album_done_at', 'TEXT'); // albüm müşteriye teslim edildi (Albümler › Teslim edilenler)
+addColumn('couples', 'deposit_ask_at', 'TEXT'); // kapora hatırlatması çifte iletildi
 addColumn('couples', 'model_ask_at', 'TEXT'); // stüdyo "albüm modelinizi seçin" bildirimi gönderdi
 db.exec(`CREATE TABLE IF NOT EXISTS maybes (
   couple_id INTEGER NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
@@ -950,7 +951,7 @@ module.exports = {
     WHERE k.signed_at IS NOT NULL AND k.admin_seen_at IS NULL AND k.cancelled_at IS NULL ORDER BY k.signed_at DESC`).all(),
   markContractSeen: (id) => q("UPDATE contracts SET admin_seen_at = datetime('now') WHERE id = ?").run(id),
   // Kapora sözü: çift kaporayı ileri bir tarihte ödeyecek (ödenmiş sayılmaz)
-  setDepositPromise: (id, amount, on, reminderId) => q('UPDATE couples SET deposit_promise = ?, deposit_promise_on = ?, deposit_reminder_id = ? WHERE id = ?').run(amount || 0, on || null, reminderId || null, id),
+  setDepositPromise: (id, amount, on, reminderId) => q('UPDATE couples SET deposit_promise = ?, deposit_promise_on = ?, deposit_reminder_id = ?, deposit_ask_at = NULL WHERE id = ?').run(amount || 0, on || null, reminderId || null, id),
   // ── İş takibi ──
   addCheck: (x) => q('INSERT OR IGNORE INTO checks(couple_id, event_id, title, kind, member_id) VALUES(?, ?, ?, ?, ?)').run(x.coupleId, x.eventId, x.title, x.kind, x.memberId || null),
   openChecks: () => q(`SELECT k.*, e.event_date, e.event_type, c.name AS couple_name, c.album_locked, t.name AS member_name
@@ -962,6 +963,7 @@ module.exports = {
   // Albüm siparişi
   firstCouplePhotoId: (coupleId) => (q(`SELECT p.id FROM photos p WHERE p.couple_id = ? ORDER BY EXISTS(SELECT 1 FROM favorites f WHERE f.photo_id = p.id) DESC, (p.kind = 'duzenli') DESC, p.id LIMIT 1`).get(coupleId) || {}).id || null,
   setAlbumDone: (id, on) => q("UPDATE couples SET album_done_at = CASE WHEN ? THEN datetime('now') ELSE NULL END WHERE id = ?").run(on ? 1 : 0, id),
+  setDepositAsk: (id) => q('UPDATE couples SET deposit_ask_at = ? WHERE id = ?').run(new Date().toISOString(), id),
   setModelAsk: (id) => q('UPDATE couples SET model_ask_at = ? WHERE id = ?').run(new Date().toISOString(), id),
   setAlbumChoice: (id, v) => q('UPDATE couples SET album_choice = ? WHERE id = ?').run(v, id),
   getOrder: (coupleId) => q('SELECT * FROM album_orders WHERE couple_id = ?').get(coupleId) || null,

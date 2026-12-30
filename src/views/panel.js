@@ -407,6 +407,7 @@ function couplePanel(c, { couple, cover = null, strip = [], card = null, events 
       })() : ''}
       ${step.href ? h`<a class="cnext__btn" href="${step.href}"${step.download ? raw(' download') : ''}>${step.download ? icon('download') : ''}${step.btn}${step.download ? '' : icon('right')}</a>` : ''}
     </section>
+    ${couple.deposit_ask_at && require('../kapora').active(couple) ? h`<section class="ckap" aria-labelledby="ckap-t"><span class="ckap__i">${icon('bell')}</span><div><h2 id="ckap-t">${require('../kapora').title(couple)}</h2><p><b>${require('../kapora').line(couple)}</b></p><p>Ödemeyi yaptıysanız bize yazmanız yeterli.</p></div></section>` : ''}
 
     ${(() => {
       // Hızlı geçiş kutuları: her biri o bölümün bir cümlelik durumunu gösterir

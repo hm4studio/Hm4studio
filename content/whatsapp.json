@@ -29,6 +29,15 @@
       ],
       "metin": "Merhaba {ad}, hizmet sözleşmeniz onayınıza sunuldu. Sözleşmeyi panelinizden inceleyip onaylayabilirsiniz: {link}\n\nHM4 Studio"
     },
+    "kaporaGun": {
+      "ad": "hm4_kapora_gunu",
+      "degiskenler": [
+        "ad",
+        "tutar",
+        "gun"
+      ],
+      "metin": "Merhaba {ad}, {tutar} kapora ödemenizin günü {gun}. Ödemeyi yaptığınızda bize kısa bir mesaj atmanız yeterli. Teşekkür ederiz.\n\nHM4 Studio"
+    },
     "kapora": {
       "ad": "hm4_kapora_hatirlatma",
       "degiskenler": [
