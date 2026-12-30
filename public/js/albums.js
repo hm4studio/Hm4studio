@@ -8,7 +8,7 @@
   const cards = grid ? [...grid.querySelectorAll('.al-card')] : [];
   cards.forEach((c) => { const i = c.querySelector('[data-pct]'); if (i) i.style.width = `${i.dataset.pct}%`; });
   const TAB = ['is', 'baski', 'bitti'];
-  const EMPTY = { is: 'Üzerinde çalışılan albüm yok.', baski: 'Onaylanan ya da baskıda albüm yok.', bitti: 'Teslim edilen albüm yok. “Onaylanan ve baskı” sekmesinde “Teslim edildi”ye basınca buraya geçer.' };
+  const EMPTY = { is: 'Üzerinde çalışılan albüm yok.', baski: 'Onaylanan ya da baskıda albüm yok.', bitti: 'Teslim edilen albüm yok. “Onaylanan” sekmesinde “Teslim edildi”ye basınca buraya geçer.' };
   let filter = '', tab = TAB.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'is';
   const q = root.querySelector('[data-q]');
   function apply() {
@@ -33,6 +33,18 @@
     cards.forEach((c) => grid.appendChild(c));
   });
   apply();
+
+  // Taşınan albümün nereye gittiğini söyle
+  try {
+    const m = JSON.parse(sessionStorage.getItem('al-moved') || 'null'), box = root.querySelector('[data-moved]');
+    sessionStorage.removeItem('al-moved');
+    if (m && box) {
+      const done = m[1] === '1', go = document.createElement('button');
+      box.textContent = `${m[0]} “${done ? 'Teslim edilen' : 'Onaylanan'}” bölümüne taşındı. `;
+      go.type = 'button'; go.textContent = 'Oraya git'; go.addEventListener('click', () => { box.hidden = true; root.querySelector(`[data-tab-btn="${done ? 'bitti' : 'baski'}"]`).click(); });
+      box.appendChild(go); box.hidden = false;
+    }
+  } catch { /* önemsiz */ }
 
   // Teslim edildi / geri al / temizle
   async function post(url, body) {
@@ -73,7 +85,7 @@
     const id = Number(b.closest('.al-card').dataset.id);
     if (b.hasAttribute('data-clean')) { openClean([id]); return; }
     b.disabled = true;
-    try { await post('/admin/album/teslim', { ids: [id], on: b.dataset.done === '1' }); go2(tab); } catch (err2) { b.disabled = false; window.alert(err2.message); }
+    try { await post('/admin/album/teslim', { ids: [id], on: b.dataset.done === '1' }); try { sessionStorage.setItem('al-moved', JSON.stringify([b.closest('.al-card').dataset.title, b.dataset.done])); } catch { /* bilgi satırı olmadan devam */ } go2(tab); } catch (err2) { b.disabled = false; window.alert(err2.message); }
   });
 
   // Bağımsız projeyi listeden sil

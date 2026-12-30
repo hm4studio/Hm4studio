@@ -5,7 +5,7 @@ const { panelLayout, icon } = require('./components');
 const admin = require('./admin');
 
 // Üç sekme: üzerinde çalışılanlar · onaylanıp baskı sürecinde olanlar · müşteriye teslim edilenler
-const TABS = [['is', 'Çalışılan'], ['baski', 'Onaylanan ve baskı'], ['bitti', 'Teslim edilen']];
+const TABS = [['is', 'Çalışılan'], ['baski', 'Onaylanan'], ['bitti', 'Teslim edilen']];
 const tabOf = (st) => (st === 'tamam' ? 'bitti' : ['ok', 'baski', 'geldi'].includes(st) ? 'baski' : 'is');
 const FILTERS = [
   ['is', 'duz', 'Düzeltme istendi'], ['is', 'yarim', 'Yarım'], ['is', 'onay', 'Çift onayında'], ['is', 'yok', 'Başlanmadı'], ['is', 'proje', 'Bağımsız'],
@@ -41,7 +41,7 @@ function card(it) {
       ${it.choice ? h`<span class="al-choice">${icon('book')}${it.choice}</span>` : ''}
       ${pct ? h`<span class="al-bar"><i data-pct="${pct}"></i></span>` : ''}
       <span class="al-row"><span>${it.note}</span><span class="al-row__r"><span class="muted">${when(it.at)}</span>${it.kind === 'proje' ? h`<button type="button" class="al-del" data-del="${it.id}" data-dname="${it.name}" title="Projeyi sil" aria-label="${it.name} projesini sil">${icon('trash')}</button>` : ''}</span></span>
-      ${tabOf(it.st) === 'baski' ? h`<span class="al-acts"><button type="button" class="btn btn--outline btn--sm" data-done="1">${icon('check')}Teslim edildi</button></span>`
+      ${tabOf(it.st) === 'baski' ? h`<span class="al-acts al-acts--one"><button type="button" class="btn btn--primary btn--sm" data-done="1">${icon('check')}Teslim edildi</button></span>`
       : it.st === 'tamam' ? h`<span class="al-acts"><button type="button" class="btn btn--outline btn--sm" data-clean>${icon('trash')}Temizle</button><button type="button" class="btn btn--text btn--sm" data-done="0">Geri al</button></span>` : ''}
     </span>
   </a>`;
@@ -61,6 +61,7 @@ function albumsPage(c, { items, starters = [], csrf, demoAdmin }) {
       <button type="button" class="btn btn--primary" data-new>${icon('plus')}Yeni albüm</button>
     </div>
     <div class="oseg al-tabs" role="group" aria-label="Albüm grubu">${TABS.map(([k, l], n) => h`<button type="button" data-tab-btn="${k}" aria-pressed="${n ? 'false' : 'true'}">${l}<b>${inTab(k).length}</b></button>`)}</div>
+    <p class="al-moved" data-moved role="status" hidden></p>
     <label class="al-search">${icon('search')}<input type="search" placeholder="Çift adı ya da referans no (bütün sekmelerde arar)" aria-label="Albüm ara" data-q></label>
     <div class="al-tools">
       <div class="al-chips" role="group" aria-label="Duruma göre süz">
@@ -114,7 +115,7 @@ function albumsPage(c, { items, starters = [], csrf, demoAdmin }) {
       </div>
     </form>
   </dialog>`;
-  return panelLayout(c, { title: 'Albümler', csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('album', demoAdmin), body, scripts: ['/js/albums.js?v=3'] });
+  return panelLayout(c, { title: 'Albümler', csrf, nav: admin.adminNav('album', csrf, demoAdmin), home: '/admin', tabs: admin.adminTabs('album', demoAdmin), body, scripts: ['/js/albums.js?v=4'] });
 }
 
 module.exports = { albumsPage, when };

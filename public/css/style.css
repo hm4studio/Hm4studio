@@ -4862,7 +4862,8 @@ html.cmp-open{overflow:hidden}
 .al-clean{width:min(520px,94vw)}.al-clean__o{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--rule);background:#fff;border-radius:10px;padding:14px;margin-top:12px;cursor:pointer}
 .al-clean__o:has(:checked){border-color:var(--navy);box-shadow:0 0 0 1px var(--navy)}.al-clean__o input{margin-top:4px}.al-clean__o span{flex:1}.al-clean__o em{float:right;font-style:normal;font-size:.86rem;color:var(--pencil)}.al-clean__o small{display:block;margin-top:4px;font-size:.84rem;line-height:1.45;color:var(--pencil)}
 .al-clean__w{margin-top:12px!important;padding:10px 12px;border-radius:8px;background:#fbf1de;font-size:.86rem}
-@media (max-width:480px){.al-tabs button{padding:9px 13px;font-size:.86rem}}
+@media (max-width:480px){.al-tabs{display:flex;gap:2px}.al-tabs button{flex:1 1 auto;padding:10px 6px;font-size:.86rem}.al-tabs button b{margin-left:5px}.al-acts--one,.al-acts--one .btn{width:100%}}
+.al-moved{margin:0 0 14px;padding:12px 16px;border-radius:12px;background:#e6f0e8;color:#24502f}.al-moved button{border:0;background:none;padding:4px;font:inherit;font-weight:600;color:inherit;text-decoration:underline;cursor:pointer}
 
 /* Son gelişmeler: Tamam */
 .act__hd{margin-left:auto;display:flex;gap:16px;align-items:baseline}.act .ahd .act__hd a{margin-left:0}
