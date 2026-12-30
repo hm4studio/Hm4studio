@@ -467,7 +467,7 @@ function couplesPage(c, { couples, csrf, flash: f, demoAdmin, prebookings = [] }
         : h`<p class="sec-empty">Henüz randevu yok. <a href="/admin/randevu/yeni">İlk randevuyu oluşturun.</a></p>`}
     </section>
   </div>`;
-  return panelLayout(c, { title: 'Çiftler', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=24'] });
+  return panelLayout(c, { title: 'Çiftler', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=25'] });
 }
 
 // Bugünün hatırlatmaları: saati geçene kadar Bugün ekranının en üstünde
@@ -538,7 +538,7 @@ function activityPage(c, { list, open = 0, tab = 'acik', csrf, demoAdmin }) {
       ${ACT_FILTERS.map((g) => h`<button type="button" class="chip" data-act-f="${g}">${g}</button>`)}
     </div><ul class="abox act__list">${list.map(actRow)}</ul>` : h`<p class="muted">${tab === 'tamam' ? 'Henüz tamam dediğiniz bir gelişme yok.' : 'Bekleyen gelişme yok. Çiftler seçim yaptıkça, onay verdikçe burada görünecek.'}</p>`}
   </div>`;
-  return panelLayout(c, { title: 'Son gelişmeler', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=24'] });
+  return panelLayout(c, { title: 'Son gelişmeler', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=25'] });
 }
 
 // Panel girişleri: sezona göre kaç çift panele girdi, kim hiç girmedi
@@ -576,7 +576,7 @@ function panelLoginsPage(c, { couples, year, years, csrf, demoAdmin }) {
     ${list.length ? h`<ul class="abox act__list">${list.map(row)}</ul>` : h`<p class="muted">Bu sezonda çift yok.</p>`}
     <p class="muted">Giriş takibi 8 Kasım 2026'da başladı; daha önce giren çiftler, o tarihten sonra girdilerse görünür.</p>
   </div>`;
-  return panelLayout(c, { title: 'Panel girişleri', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=24'] });
+  return panelLayout(c, { title: 'Panel girişleri', csrf, nav: adminNav('list', csrf, demoAdmin), home: '/admin', tabs: adminTabs('list', demoAdmin), body, scripts: ['/js/dashboard.js?v=25'] });
 }
 
 // Bildirimi kapalı çifte gitmeyen haberin kısa adı (Bugün ekranı)
@@ -720,7 +720,7 @@ function dashboard(c, { activity = [], openActivity = 0, outbox = [], selections
     ${prebookings.length ? prebookBlock(prebookings) : ''}
 
   </div>`;
-  return panelLayout(c, { title: 'Bugün', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/sectir.js?v=1', '/js/dashboard.js?v=24', '/js/outbox.js?v=5'] });
+  return panelLayout(c, { title: 'Bugün', csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/sectir.js?v=1', '/js/dashboard.js?v=25', '/js/outbox.js?v=5'] });
 }
 
 // Bir etkinlik bloğu (formda tekrar eder; JS "Tarih ekle" ile kopyalar)
@@ -886,12 +886,14 @@ function appointmentPage(c, { values = {}, action, title, submitLabel, csrf, err
           <div class="field"><label for="discount">İndirim <span class="muted">(₺ ya da %, isteğe bağlı)</span></label><input id="discount" name="discount" type="text" inputmode="decimal" placeholder="Örn. 2.000 ya da %10" value="${v('discount')}" data-discount></div>
         </div>
         <div class="appt-sum" data-sum aria-live="polite"></div>
-        ${isNew ? h`<div class="appt-row">
-          <div class="field"><label for="deposit">Kapora (₺)</label><input id="deposit" name="deposit" type="text" inputmode="numeric" placeholder="0" value="${v('deposit')}" data-money data-deposit></div>
-          <div class="field"><label for="depositDate" data-dep-date-label>${values.depositLater ? 'Söz verilen tarih' : 'Kapora tarihi'}</label><input id="depositDate" name="depositDate" type="date" value="${v('depositDate')}"></div>
+        ${isNew ? h`<div class="depsel" role="radiogroup" aria-label="Kapora durumu">
+          <label><input type="radio" name="depositLater" value="" data-dep-kind${values.depositLater ? '' : raw(' checked')}><span><b>Kapora alındı</b><small>ya da kapora yok</small></span></label>
+          <label><input type="radio" name="depositLater" value="1" data-dep-kind data-dep-later${values.depositLater ? raw(' checked') : ''}><span><b>Kapora sözü</b><small>sonra ödeyecek</small></span></label>
         </div>
         <div class="appt-row">
-          <label class="check dep-later"><input type="checkbox" name="depositLater" value="1" data-dep-later${values.depositLater ? raw(' checked') : ''}><span>Kapora sonra ödenecek <span class="muted">(ör. maaş günü; söz verilen gün size ve çifte hatırlatılır)</span></span></label>
+          <div class="field"><label for="deposit">Kapora (₺)</label><input id="deposit" name="deposit" type="text" inputmode="numeric" placeholder="0" value="${v('deposit')}" data-money data-deposit></div>
+          <div class="field"><label for="depositDate" data-dep-date-label>${values.depositLater ? 'Söz verilen tarih' : 'Kapora tarihi'}</label><input id="depositDate" name="depositDate" type="date" value="${v('depositDate')}"></div>
+          <p class="muted appt-help dep-later" data-dep-help${values.depositLater ? '' : raw(' hidden')}>Söz verilen gün size hatırlatılır; “Çifte hatırlat” ile çifte de iletirsiniz.</p>
         </div>` : h`<p class="muted appt-help">Ödemeleri kişi kartındaki "Ödemeler" bölümünden ekleyin.</p>`}
       </fieldset>
 
@@ -923,7 +925,7 @@ function appointmentPage(c, { values = {}, action, title, submitLabel, csrf, err
       </div>
     </form>
   </div>`;
-  return panelLayout(c, { title, csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=24', '/js/outbox.js?v=5'] });
+  return panelLayout(c, { title, csrf, nav: adminNav('couples', csrf, demoAdmin), home: '/admin', tabs: adminTabs('couples', demoAdmin), body, scripts: ['/js/dashboard.js?v=25', '/js/outbox.js?v=5'] });
 }
 
 // Kişi kartı özeti, etkinlikler ve ödemeler (çift sayfasında)
@@ -1088,7 +1090,15 @@ function paymentsSection(c, k, payments, csrf) {
         <form method="post" action="${base}/kapora-soz" class="dep-promise__move">${csrfField(csrf)}<input type="hidden" name="amount" value="${k.deposit_promise}"><label class="sr-only" for="dp-on">Yeni tarih</label><input id="dp-on" type="date" name="on" value="${k.deposit_promise_on}"><button class="btn btn--outline btn--sm" type="submit">Tarihi değiştir</button></form>
         <form method="post" action="${base}/kapora-soz" class="inline-form" data-confirm="Kapora sözü kaldırılsın mı?">${csrfField(csrf)}<input type="hidden" name="remove" value="1"><button class="btn btn--text btn--sm btn--danger-text" type="submit">Kaldır</button></form>
       </div>
-    </div>` : ''}
+    </div>` : !k.paid ? h`<details class="dep-add">
+      <summary>${icon('clock')}<span>Kapora sözü ekle</span></summary>
+      <form method="post" action="${base}/kapora-soz">${csrfField(csrf)}
+        <div class="field"><label for="ds-a">Kapora (₺)</label><input id="ds-a" name="amount" type="text" inputmode="numeric" required data-money></div>
+        <div class="field"><label for="ds-d">Söz verilen tarih</label><input id="ds-d" name="on" type="date" required min="${today()}"></div>
+        <button class="btn btn--primary btn--sm" type="submit">Sözü kaydet</button>
+        <p class="muted">Söz verilen gün size hatırlatılır; “Çifte hatırlat” ile çifte de iletirsiniz.</p>
+      </form>
+    </details>` : ''}
     <div class="pay-sum">
       <div><span class="pay-sum__label">Toplam</span><span class="pay-sum__num">${tl(k.total)}</span></div>
       <div><span class="pay-sum__label">Alınan</span><span class="pay-sum__num">${tl(k.paid)}</span></div>
@@ -1118,7 +1128,7 @@ function appointmentDoc(c, { card: k, events, payments, back, forCouple }) {
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Randevu belgesi ${k.ref_no || ''} — ${c.brand.name}</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/css/style.css?v=159">
+<link rel="stylesheet" href="/css/style.css?v=160">
 </head><body class="doc-body">
 <div class="doc-tools">
   <a class="btn btn--text btn--sm" href="${back}">${icon('left')}Geri</a>
@@ -1304,7 +1314,7 @@ function giftCards(c, { couple, codes, settings: gs, qr, url }) {
   return String(h`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hediye kartları — ${couple.name}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=159"></head>
+  <link rel="stylesheet" href="/css/style.css?v=160"></head>
   <body class="gift-print"><main>
     <p class="gift-print__hint no-print">Yazdırmak için Ctrl/Cmd + P. Kartları kesik çizgilerden kesip albüm kutusuna koyun.</p>
     ${codes.filter((g) => !g.used_couple_id).map((g) => h`<article class="gcard">
@@ -2140,7 +2150,7 @@ function staffAccount(c, { member, acc, rates, csrf, flash: f, demoAdmin }) {
       </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: `${member.name} · hesap`, csrf, nav: adminNav('team', csrf, demoAdmin), home: '/admin', tabs: adminTabs('team', demoAdmin), body, scripts: ['/js/dashboard.js?v=24'] });
+  return panelLayout(c, { title: `${member.name} · hesap`, csrf, nav: adminNav('team', csrf, demoAdmin), home: '/admin', tabs: adminTabs('team', demoAdmin), body, scripts: ['/js/dashboard.js?v=25'] });
 }
 
 // Ayarlar › Mesajlar: WhatsApp mesaj metinleri
@@ -2966,7 +2976,7 @@ function packagesPage(c, { packages, pkg, csrf, flash: f, demoAdmin }) {
       </section>
     </div>
   </div>`;
-  return panelLayout(c, { title: 'Paketler', csrf, nav: adminNav('packages', csrf, demoAdmin), home: '/admin', tabs: adminTabs('packages', demoAdmin), body, scripts: ['/js/dashboard.js?v=24', '/js/outbox.js?v=5'] });
+  return panelLayout(c, { title: 'Paketler', csrf, nav: adminNav('packages', csrf, demoAdmin), home: '/admin', tabs: adminTabs('packages', demoAdmin), body, scripts: ['/js/dashboard.js?v=25', '/js/outbox.js?v=5'] });
 }
 
 module.exports = {

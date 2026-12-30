@@ -138,7 +138,7 @@
     const gross = [...evList.querySelectorAll('[data-ev-price]')].reduce((s, el) => s + num(el.value), 0);
     const off = discountOf(gross);
     const total = Math.max(gross - off, 0);
-    const later = form.querySelector('[data-dep-later]');
+    const later = form.querySelector('[data-dep-later]'), soz = later && later.checked ? num(dep.value) : 0;
     const d = dep && !(later && later.checked) ? num(dep.value) : 0;
     bar(gross ? total : 0, dep ? Math.max(total - d, 0) : null);
     if (!gross) { sum.textContent = 'Etkinliklere tutar girdikçe toplam burada hesaplanır.'; sum.className = 'appt-sum muted'; return; }
@@ -146,16 +146,21 @@
     if (off > gross) { sum.textContent = `${head} · indirim toplamdan büyük olamaz.`; sum.className = 'appt-sum is-error'; return; }
     if (d > total) { sum.textContent = `${head} · kapora toplamdan büyük olamaz.`; sum.className = 'appt-sum is-error'; return; }
     sum.className = 'appt-sum';
-    sum.textContent = dep ? `${head} · Kapora ${tl(d)} · Kalan ${tl(total - d)}` : head;
+    sum.textContent = soz ? `${head} · Söz verilen kapora ${tl(soz)}` : dep ? `${head} · Kapora ${tl(d)} · Kalan ${tl(total - d)}` : head;
   }
   disc?.addEventListener('input', updateSum);
   // Kapora sonra ödenecekse: tarih "söz verilen tarih" olur, kalan hesabına katılmaz
   const later = form.querySelector('[data-dep-later]');
-  later?.addEventListener('change', () => {
+  form.querySelectorAll('[data-dep-kind]').forEach((r) => r.addEventListener('change', () => {
+    const di = form.querySelector('#depositDate'), help = form.querySelector('[data-dep-help]');
+    const iso = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    if (help) help.hidden = !later.checked;
+    if (di && later.checked && di.value <= iso(0)) di.value = iso(7);
+    if (di && !later.checked && di.value > iso(0)) di.value = iso(0);
     const lab = form.querySelector('[data-dep-date-label]');
     if (lab) lab.textContent = later.checked ? 'Söz verilen tarih' : 'Kapora tarihi';
     updateSum();
-  });
+  }));
 
   // Aynı gün başka çekim var mı?
   async function checkDate(input) {
